@@ -142,13 +142,15 @@ func TestStatsSurviveAMissingSnapshotTable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := stats(client)
-	if body["jobs_per_minute"] != float64(3) || body["recent_jobs"] != float64(14) || body["failed_jobs"] != float64(2) {
-		t.Errorf("the live figures are %v, want 3 per minute, 14 recent and 2 failed", body)
+	for range 3 {
+		body := stats(client)
+		if body["jobs_per_minute"] != float64(3) || body["recent_jobs"] != float64(14) || body["failed_jobs"] != float64(2) {
+			t.Errorf("the live figures are %v, want 3 per minute, 14 recent and 2 failed", body)
+		}
+		assertNoSnapshotValues(t, body)
 	}
-	assertNoSnapshotValues(t, body)
 	if n := strings.Count(logs.String(), `level=ERROR msg="queuego couldn't read the snapshots"`); n != 1 {
-		t.Errorf("the logs report %d failed snapshot reads, want 1:\n%s", n, &logs)
+		t.Errorf("the logs report %d failed snapshot reads across three polls, want exactly 1:\n%s", n, &logs)
 	}
 
 	client.GetJSON("/queue-go/api/queues").AssertOK()
@@ -283,6 +285,41 @@ func TestTheQueuesListUsesConnectionAndQueue(t *testing.T) {
 	})
 }
 
+func TestTheMetricsListIsEmptyWhenEveryMarkerIsOutsideTheKeptSlots(t *testing.T) {
+	client := newAPIApp(t, queuego.New(func(cfg *queuego.Config) { cfg.KeepSnapshots = 2 }))
+	client.TravelTo(statsNow)
+	insertSnapshot(t, client, slot1000.Add(-time.Hour), "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1000.Add(-time.Hour), "job", "app/jobs.Old", 1, 1)
+
+	client.GetJSON("/queue-go/api/metrics?kind=jobs").AssertOK().AssertExactJSON(map[string]any{
+		"kind": "jobs", "snapshot_at": nil, "graphs_available": true, "entries": []any{},
+	})
+}
+
+func TestPeriodsAreWholeMinutesOfAtLeastOne(t *testing.T) {
+	for _, keep := range []time.Duration{90 * time.Second, 30 * time.Second} {
+		t.Run(keep.String(), func(t *testing.T) {
+			client := newAPIApp(t, queuego.New(func(cfg *queuego.Config) {
+				cfg.KeepCompleted, cfg.KeepFailed = keep, keep
+			}))
+			client.TravelTo(statsNow)
+			for _, ago := range []time.Duration{50 * time.Second, 75 * time.Second} {
+				when := statsNow.Add(-ago)
+				insertTracked(t, client, fmt.Sprintf("pending-%s", ago), "default", queuego.StatusPending, when, when)
+				insertTracked(t, client, fmt.Sprintf("failed-%s", ago), "default", queuego.StatusFailed, when, when)
+			}
+
+			body := stats(client)
+			want := map[string]float64{"recent_period_minutes": 1, "recent_jobs": 2, "failed_period_minutes": 1, "failed_jobs": 1}
+			for field, n := range want {
+				if body[field] != n {
+					t.Errorf("%s is %v, want %v", field, body[field], n)
+				}
+			}
+		})
+	}
+}
+
 func TestTheMetricsListIsEmptyBeforeTheFirstSnapshot(t *testing.T) {
 	client := newAPIApp(t, queuego.New())
 
@@ -403,12 +440,15 @@ func TestMetricsSurviveAMissingSnapshotTable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.GetJSON("/queue-go/api/metrics?kind=jobs").AssertOK().AssertExactJSON(map[string]any{
-		"kind": "jobs", "snapshot_at": nil, "graphs_available": true, "entries": []any{},
-	})
-	client.GetJSON(seriesPath("jobs", "app/jobs.A")).AssertNotFound()
-	if n := strings.Count(logs.String(), `level=ERROR msg="queuego couldn't read the snapshots"`); n != 2 {
-		t.Errorf("the logs report %d failed snapshot reads, want 2:\n%s", n, logs)
+	for range 2 {
+		client.GetJSON("/queue-go/api/metrics?kind=jobs").AssertOK().AssertExactJSON(map[string]any{
+			"kind": "jobs", "snapshot_at": nil, "graphs_available": true, "entries": []any{},
+		})
+		client.GetJSON(seriesPath("jobs", "app/jobs.A")).AssertNotFound()
+		stats(client)
+	}
+	if n := strings.Count(logs.String(), `level=ERROR msg="queuego couldn't read the snapshots"`); n != 1 {
+		t.Errorf("the logs report %d failed snapshot reads across six requests, want exactly 1:\n%s", n, logs)
 	}
 }
 

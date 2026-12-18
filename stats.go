@@ -29,10 +29,11 @@ var allStatuses = []string{
 
 // liveStats counts the tracked jobs behind the dashboard's tiles. The recent
 // period is at most an hour, and no longer than completed jobs are kept, so it
-// never counts a period the prune has started emptying.
+// never counts a period the prune has started emptying. Periods are whole
+// minutes, at least one, so a tile's count matches its label.
 func (store) liveStats(ctx context.Context, now time.Time, cfg Config) (liveStats, error) {
 	ctx = defaultDatabase(ctx)
-	stats := liveStats{RecentPeriod: min(time.Hour, cfg.KeepCompleted), FailedPeriod: cfg.KeepFailed}
+	stats := liveStats{RecentPeriod: wholeMinutes(min(time.Hour, cfg.KeepCompleted)), FailedPeriod: wholeMinutes(cfg.KeepFailed)}
 
 	completed, err := db.Table(jobsTable).
 		WhereEq("status", string(StatusCompleted)).
@@ -65,6 +66,10 @@ func (store) liveStats(ctx context.Context, now time.Time, cfg Config) (liveStat
 	stats.FailedJobs = int64(failed)
 
 	return stats, nil
+}
+
+func wholeMinutes(d time.Duration) time.Duration {
+	return max(time.Minute, d.Truncate(time.Minute))
 }
 
 type queueWait struct {

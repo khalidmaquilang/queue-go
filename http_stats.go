@@ -52,7 +52,7 @@ func (p *Package) stats(r *web.Request) *web.Response {
 	// until migrate runs after an upgrade.
 	at, runtime, throughput, ok, err := s.queueLeaders(r)
 	if err != nil {
-		slog.ErrorContext(r, "queuego couldn't read the snapshots", "error", err)
+		p.logSnapshotReadError(r, err)
 	}
 	if err == nil && ok {
 		at = at.UTC()
@@ -82,6 +82,15 @@ type metricsJSON struct {
 	Entries         []metricEntryJSON `json:"entries"`
 }
 
+// logSnapshotReadError logs only the first failed snapshot read of the
+// package value: a table missing until migrate runs would otherwise log on
+// every poll. The response stands without the snapshots either way.
+func (p *Package) logSnapshotReadError(r *web.Request, err error) {
+	p.snapshotReadLogged.Do(func() {
+		slog.ErrorContext(r, "queuego couldn't read the snapshots", "error", err)
+	})
+}
+
 // metricKind reads the kind in the URL, which is jobs unless it is queues, and
 // returns the kind the snapshots store.
 func metricKind(r *web.Request) (url, stored string) {
@@ -98,7 +107,7 @@ func (p *Package) metrics(r *web.Request) *web.Response {
 
 	at, entries, ok, err := store{}.metricEntries(r, date.Now(r), p.config, stored)
 	if err != nil {
-		slog.ErrorContext(r, "queuego couldn't read the snapshots", "error", err)
+		p.logSnapshotReadError(r, err)
 	}
 	if err == nil && ok {
 		body.SnapshotAt = &at
@@ -129,7 +138,7 @@ func (p *Package) metricSeries(r *web.Request) *web.Response {
 	name := r.URL.Query().Get("name")
 	points, found, err := store{}.metricSeries(r, date.Now(r), p.config, stored, name)
 	if err != nil {
-		slog.ErrorContext(r, "queuego couldn't read the snapshots", "error", err)
+		p.logSnapshotReadError(r, err)
 	}
 	if err != nil || !found {
 		return web.Abort(http.StatusNotFound)
