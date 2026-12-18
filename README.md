@@ -111,7 +111,7 @@ The **Batches** screen lists the job batches your application dispatches, newest
 
 The figures are the framework's. It counts a failed job as still pending, so a batch dispatched with `AllowFailures` where one of two jobs failed shows as finished at 50%.
 
-A batch is listed while queue-go still tracks one of its jobs, and leaves the list when `queue-go:prune` removes the last of them. Batches dispatched before queue-go was installed are not listed, and queue-go does not prune the framework's batch tables: use `queue.PruneBatches`. A listed batch the framework no longer stores shows as "No longer stored". Batches add no work to dispatching or running a job; the lists read the tracked jobs and the framework's batch store when the screen refreshes.
+A batch is listed while queue-go still tracks one of its jobs, and leaves the list when `queue-go:prune` removes the last of them. Batches dispatched before queue-go was installed are not listed, and queue-go does not prune the framework's batch tables: use `queue.PruneBatches`. A listed batch the framework no longer stores shows as "No longer stored". A batch is ordered by its earliest job that queue-go still tracks, so after older jobs are pruned and a failed one is retried, an old batch can move to the top of the list. Batches add no extra write to dispatching or running a job, only one more index entry when a job is inserted; the lists read the tracked jobs and the framework's batch store when the screen refreshes.
 
 ### Configuration
 

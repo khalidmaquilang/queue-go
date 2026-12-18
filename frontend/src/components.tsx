@@ -166,7 +166,7 @@ export function Button({
 			disabled={busy || disabled}
 			aria-busy={busy}
 			onClick={onClick}
-			className={`rounded border px-2 py-1 text-xs font-medium whitespace-nowrap disabled:cursor-wait disabled:opacity-60 ${buttonStyles[kind]}`}
+			className={`rounded border px-2 py-1 text-xs font-medium whitespace-nowrap disabled:opacity-60 ${busy ? 'disabled:cursor-wait' : 'disabled:cursor-not-allowed'} ${buttonStyles[kind]}`}
 		>
 			{children}
 		</button>

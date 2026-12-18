@@ -60,7 +60,6 @@ func TestBatchesList(t *testing.T) {
 	if row["finished_at"] == nil || row["created_at"] == nil || row["cancelled_at"] != nil {
 		t.Errorf("the times are %v, %v, %v, want created and finished set and cancelled null", row["created_at"], row["finished_at"], row["cancelled_at"])
 	}
-	t.Logf("list: %v", body.Data)
 }
 
 func TestBatchesListRunning(t *testing.T) {
@@ -115,7 +114,6 @@ func TestBatchShow(t *testing.T) {
 	if failed != 1 {
 		t.Errorf("%d jobs failed, want 1", failed)
 	}
-	t.Logf("show: %v", body)
 }
 
 func TestBatchShowUnknown(t *testing.T) {

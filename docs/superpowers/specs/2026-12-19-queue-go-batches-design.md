@@ -1,7 +1,7 @@
 # queue-go: batches (project 3 of 4, slice 1 of 3)
 
 Date: 2026-12-19
-Status: awaiting approval
+Status: approved
 
 Project 3 ships as three slices, each designed on its own: batches (this
 document), alerts, then tags and silencing.
@@ -83,7 +83,7 @@ All under the existing prefix and access check.
 - A listed batch that `FindBatch` no longer finds (the application pruned
   it) is returned with its ID and `status: "gone"`; the screen shows
   "No longer stored" in place of its figures. Its batch screen still
-  lists the tracked jobs, with both buttons disabled.
+  lists the tracked jobs, with both buttons hidden.
 - `GET /api/batches/{id}` is 404 only when the framework has no such
   batch and no tracked job carries the ID.
 - There is no "batches are not stored" case: the framework always
@@ -120,7 +120,7 @@ All under the existing prefix and access check.
 ## Verification
 
 - HTTP tests in the style of `http_test.go`: list order and paging, a
-  gone batch, no batch store, retry, retry refused, cancel, 404.
+  gone batch, retry, retry refused, cancel, 404.
 - The suite passes on SQLite and PostgreSQL; frontend types and the built
   dashboard check pass.
 - Click through both screens in the development application with a real

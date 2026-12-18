@@ -486,7 +486,7 @@ func (store) queueCounts(ctx context.Context) ([]queueCount, error) {
 // earliest job.
 func (store) batchIDs(ctx context.Context, page int) ([]string, int64, error) {
 	ctx = defaultDatabase(ctx)
-	batched := func() *db.Query { return db.Table(jobsTable).Where("batch_id", "<>", "") }
+	batched := func() *db.Query { return db.Table(jobsTable).Where("batch_id", ">", "") }
 
 	total, err := batched().CountDistinct(ctx, "batch_id")
 	if err != nil {

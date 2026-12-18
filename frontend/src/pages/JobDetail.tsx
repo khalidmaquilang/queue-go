@@ -52,13 +52,15 @@ export function JobDetail({ id }: { id: string }) {
 						<Field label="Queue">
 							<span className="font-mono">{job.queue}</span>
 						</Field>
-						<Field label="Batch">{job.batch_id ? (
+						<Field label="Batch">
+							{job.batch_id ? (
 								<a href={`#/batches/${encodeURIComponent(job.batch_id)}`} className="font-mono text-blue-700 hover:underline dark:text-blue-400">
 									{job.batch_id}
 								</a>
 							) : (
 								<Time value={null} />
-							)}</Field>
+							)}
+						</Field>
 						<Field label="Dispatched">
 							<Time value={job.dispatched_at} />
 						</Field>

@@ -3,8 +3,8 @@ import { getJobs, type ListedJob } from '../api';
 import { Badge, cell, duration, Empty, ErrorNotice, Loading, Pager, Section, shortName, Table, Time } from '../components';
 import { usePolling } from '../usePolling';
 
-function waitedOrRan(job: ListedJob): string {
-	if (job.status === 'completed') {
+function waitedOrRan(job: ListedJob, batch: boolean): string {
+	if (job.status === 'completed' || (batch && job.status === 'failed')) {
 		return job.duration_ms === null ? '—' : duration(job.duration_ms);
 	}
 	if (job.status === 'running' && job.reserved_at) {
@@ -14,13 +14,13 @@ function waitedOrRan(job: ListedJob): string {
 	return duration(Date.now() - Date.parse(job.dispatched_at));
 }
 
-export function JobsTable({ jobs, completed }: { jobs: ListedJob[]; completed: boolean }) {
+export function JobsTable({ jobs, completed, batch = false }: { jobs: ListedJob[]; completed: boolean; batch?: boolean }) {
 	return (
 		<Table
 			head={
 				completed
 					? ['Job', 'Queue', 'Status', 'Outcome', 'Dispatched', 'Runtime', 'Attempts']
-					: ['Job', 'Queue', 'Status', 'Dispatched', 'Waited', 'Attempts']
+					: ['Job', 'Queue', 'Status', 'Dispatched', batch ? 'Time' : 'Waited', 'Attempts']
 			}
 		>
 			{jobs.map((job) => (
@@ -40,7 +40,7 @@ export function JobsTable({ jobs, completed }: { jobs: ListedJob[]; completed: b
 					<td className={cell}>
 						<Time value={job.dispatched_at} />
 					</td>
-					<td className={`${cell} whitespace-nowrap tabular-nums`}>{waitedOrRan(job)}</td>
+					<td className={`${cell} whitespace-nowrap tabular-nums`}>{waitedOrRan(job, batch)}</td>
 					<td className={`${cell} tabular-nums`}>{job.attempts}</td>
 				</tr>
 			))}

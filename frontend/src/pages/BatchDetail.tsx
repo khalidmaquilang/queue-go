@@ -74,12 +74,12 @@ export function BatchDetail({ id }: { id: string }) {
 					<Button
 						kind="primary"
 						busy={busy === 'retry'}
-						disabled={batch.failed_jobs === 0 || (batch.status !== 'running' && batch.status !== 'finished')}
+						disabled={batch.failed_jobs === 0 || (batch.status !== 'running' && batch.status !== 'finished') || busy !== null}
 						onClick={retry}
 					>
 						{busy === 'retry' ? 'Retrying…' : 'Retry failed'}
 					</Button>
-					<Button kind="danger" busy={busy === 'cancel'} disabled={batch.status !== 'running'} onClick={() => setConfirmingCancel(true)}>
+					<Button kind="danger" busy={busy === 'cancel'} disabled={batch.status !== 'running' || busy !== null} onClick={() => setConfirmingCancel(true)}>
 						{busy === 'cancel' ? 'Cancelling…' : 'Cancel'}
 					</Button>
 				</div>
@@ -139,7 +139,7 @@ export function BatchDetail({ id }: { id: string }) {
 						<Empty>No tracked jobs</Empty>
 					) : (
 						<>
-							<JobsTable jobs={jobs.data} completed={false} />
+							<JobsTable jobs={jobs.data} completed={false} batch />
 							<Pager page={jobs.page} perPage={jobs.per_page} shown={jobs.data.length} total={jobs.total} onPage={setPage} />
 						</>
 					)}
