@@ -2,6 +2,7 @@ package queuego
 
 import (
 	"log/slog"
+	"net/http"
 	"time"
 
 	"go.laravel.com/date"
@@ -63,6 +64,80 @@ func (p *Package) stats(r *web.Request) *web.Response {
 		if throughput != nil {
 			body.MaxThroughput = &maxThroughputJSON{Connection: throughput.Connection, Queue: throughput.Queue, Throughput: throughput.Value}
 		}
+	}
+
+	return web.JSON(body)
+}
+
+type metricEntryJSON struct {
+	Name       string `json:"name"`
+	Throughput int64  `json:"throughput"`
+	RuntimeMS  *int64 `json:"runtime_ms"`
+}
+
+type metricsJSON struct {
+	Kind            string            `json:"kind"`
+	SnapshotAt      *time.Time        `json:"snapshot_at"`
+	GraphsAvailable bool              `json:"graphs_available"`
+	Entries         []metricEntryJSON `json:"entries"`
+}
+
+// metricKind reads the kind in the URL, which is jobs unless it is queues, and
+// returns the kind the snapshots store.
+func metricKind(r *web.Request) (url, stored string) {
+	if r.URL.Query().Get("kind") == "queues" {
+		return "queues", kindQueue
+	}
+
+	return "jobs", kindJob
+}
+
+func (p *Package) metrics(r *web.Request) *web.Response {
+	kind, stored := metricKind(r)
+	body := metricsJSON{Kind: kind, GraphsAvailable: p.config.KeepCompleted >= graphsNeedKept, Entries: []metricEntryJSON{}}
+
+	at, entries, ok, err := store{}.metricEntries(r, stored)
+	if err != nil {
+		slog.ErrorContext(r, "queuego couldn't read the snapshots", "error", err)
+	}
+	if err == nil && ok {
+		body.SnapshotAt = &at
+		for _, e := range entries {
+			body.Entries = append(body.Entries, metricEntryJSON(e))
+		}
+	}
+
+	return web.JSON(body)
+}
+
+type metricPointJSON struct {
+	Bucket     time.Time `json:"bucket"`
+	Recorded   bool      `json:"recorded"`
+	Throughput int64     `json:"throughput"`
+	RuntimeMS  *int64    `json:"runtime_ms"`
+}
+
+type metricSeriesJSON struct {
+	Kind          string            `json:"kind"`
+	Name          string            `json:"name"`
+	BucketMinutes int64             `json:"bucket_minutes"`
+	Points        []metricPointJSON `json:"points"`
+}
+
+func (p *Package) metricSeries(r *web.Request) *web.Response {
+	kind, stored := metricKind(r)
+	name := r.URL.Query().Get("name")
+	points, found, err := store{}.metricSeries(r, date.Now(r), p.config, stored, name)
+	if err != nil {
+		slog.ErrorContext(r, "queuego couldn't read the snapshots", "error", err)
+	}
+	if err != nil || !found {
+		return web.Abort(http.StatusNotFound)
+	}
+
+	body := metricSeriesJSON{Kind: kind, Name: name, BucketMinutes: int64(bucketSize / time.Minute), Points: make([]metricPointJSON, len(points))}
+	for i, pt := range points {
+		body.Points[i] = metricPointJSON(pt)
 	}
 
 	return web.JSON(body)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"go.laravel.com/console"
@@ -196,6 +197,110 @@ func (store) trimSnapshots(ctx context.Context, now time.Time, keep int) error {
 	_, err := db.Table(snapshotsTable).Where("bucket", "<=", cutoff).Delete(defaultDatabase(ctx))
 
 	return err
+}
+
+type metricEntry struct {
+	Name       string
+	Throughput int64
+	RuntimeMS  *int64
+}
+
+type metricRow struct {
+	Bucket     time.Time
+	Name       string
+	Throughput int64
+	RuntimeMS  *int64 `db:"runtime_ms"`
+}
+
+// metricEntries returns when the newest recorded bucket ended and every name
+// of the kind in the kept snapshots, by name, with its figures in that bucket.
+// A name that is absent from it has no throughput and no runtime. The
+// (kind, name, bucket) index serves the read.
+func (store) metricEntries(ctx context.Context, kind string) (at time.Time, entries []metricEntry, ok bool, err error) {
+	ctx = defaultDatabase(ctx)
+	newest, err := db.Table(snapshotsTable).WhereEq("kind", kindBucket).Max[*time.Time](ctx, "bucket")
+	if err != nil || newest == nil {
+		return time.Time{}, nil, false, err
+	}
+	rows, err := db.Table(snapshotsTable).
+		Select("bucket", "name", "throughput", "runtime_ms").
+		WhereEq("kind", kind).
+		Get[metricRow](ctx)
+	if err != nil {
+		return time.Time{}, nil, false, err
+	}
+
+	byName := map[string]*metricEntry{}
+	for _, r := range rows {
+		e, seen := byName[r.Name]
+		if !seen {
+			e = &metricEntry{Name: r.Name}
+			byName[r.Name] = e
+		}
+		if r.Bucket.Equal(*newest) {
+			e.Throughput, e.RuntimeMS = r.Throughput, r.RuntimeMS
+		}
+	}
+	for _, e := range byName {
+		entries = append(entries, *e)
+	}
+	// Sorted here rather than in SQL, whose collation differs per database.
+	slices.SortFunc(entries, func(a, b metricEntry) int { return strings.Compare(a.Name, b.Name) })
+
+	return newest.Add(bucketSize).UTC(), entries, true, nil
+}
+
+type metricPoint struct {
+	Bucket     time.Time
+	Recorded   bool
+	Throughput int64
+	RuntimeMS  *int64
+}
+
+// metricSeries returns a point for each of the newest cfg.KeepSnapshots
+// bucket slots, oldest first. A slot whose marker is missing is a gap. Both
+// reads are ranges of (bucket, kind, name) and (kind, name, bucket).
+func (store) metricSeries(ctx context.Context, now time.Time, cfg Config, kind, name string) (points []metricPoint, found bool, err error) {
+	ctx = defaultDatabase(ctx)
+	last := lastSettledBucket(now)
+	first := last.Add(-time.Duration(cfg.KeepSnapshots-1) * bucketSize)
+
+	markers, err := db.Table(snapshotsTable).
+		WhereEq("kind", kindBucket).
+		Where("bucket", ">=", first).
+		Where("bucket", "<=", last).
+		Pluck[time.Time](ctx, "bucket")
+	if err != nil {
+		return nil, false, err
+	}
+	rows, err := db.Table(snapshotsTable).
+		Select("bucket", "name", "throughput", "runtime_ms").
+		WhereEq("kind", kind).
+		WhereEq("name", name).
+		Where("bucket", ">=", first).
+		Where("bucket", "<=", last).
+		Get[metricRow](ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, false, err
+	}
+
+	recorded := make(map[int64]bool, len(markers))
+	for _, m := range markers {
+		recorded[m.UnixNano()] = true
+	}
+	figures := make(map[int64]metricRow, len(rows))
+	for _, r := range rows {
+		figures[r.Bucket.UnixNano()] = r
+	}
+	for b := first; !b.After(last); b = b.Add(bucketSize) {
+		p := metricPoint{Bucket: b, Recorded: recorded[b.UnixNano()]}
+		if r, has := figures[b.UnixNano()]; has && p.Recorded {
+			p.Throughput, p.RuntimeMS = r.Throughput, r.RuntimeMS
+		}
+		points = append(points, p)
+	}
+
+	return points, true, nil
 }
 
 // ClearMetrics deletes every recorded statistic.

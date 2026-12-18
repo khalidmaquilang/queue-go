@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -218,4 +220,200 @@ func TestAQueueWhoseDriverCannotCountStillShowsItsWait(t *testing.T) {
 
 func TestStatsAreBehindTheAccessCheck(t *testing.T) {
 	newAPIApp(t, queuego.New(), production).GetJSON("/queue-go/api/stats").AssertForbidden()
+}
+
+func metricsBody(client *laraveltest.Client, kind string) map[string]any {
+	return client.GetJSON("/queue-go/api/metrics?kind=" + url.QueryEscape(kind)).AssertOK().JSON[map[string]any]()
+}
+
+func seriesPath(kind, name string) string {
+	return "/queue-go/api/metrics/series?kind=" + url.QueryEscape(kind) + "&name=" + url.QueryEscape(name)
+}
+
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	return &logs
+}
+
+var (
+	slot1000 = time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	slot1005 = slot1000.Add(5 * time.Minute)
+	slot1010 = slot1000.Add(10 * time.Minute)
+	slot1015 = slot1000.Add(15 * time.Minute)
+)
+
+func TestTheMetricsListShowsTheNewestBucket(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	client.TravelTo(statsNow)
+	insertSnapshot(t, client, slot1000, "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1000, "job", "app/jobs.A", 5, 100)
+	insertSnapshot(t, client, slot1000, "job", "app/jobs.B", 2, 70)
+	insertSnapshot(t, client, slot1005, "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1005, "job", "app/jobs.A", 12, 840)
+	insertSnapshot(t, client, slot1005, "queue", "database:default", 12, 840)
+
+	client.GetJSON("/queue-go/api/metrics?kind=jobs").AssertOK().AssertExactJSON(map[string]any{
+		"kind": "jobs", "snapshot_at": "2026-12-19T10:10:00Z", "graphs_available": true,
+		"entries": []any{
+			map[string]any{"name": "app/jobs.A", "throughput": 12, "runtime_ms": 840},
+			map[string]any{"name": "app/jobs.B", "throughput": 0, "runtime_ms": nil},
+		},
+	})
+}
+
+func TestTheQueuesListUsesConnectionAndQueue(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	insertSnapshot(t, client, slot1000, "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1000, "job", "app/jobs.A", 3, 100)
+	insertSnapshot(t, client, slot1000, "queue", "database:default", 3, 100)
+	insertSnapshot(t, client, slot1000, "queue", "database:reports", 1, nil)
+
+	client.GetJSON("/queue-go/api/metrics?kind=queues").AssertOK().AssertExactJSON(map[string]any{
+		"kind": "queues", "snapshot_at": "2026-12-19T10:05:00Z", "graphs_available": true,
+		"entries": []any{
+			map[string]any{"name": "database:default", "throughput": 3, "runtime_ms": 100},
+			map[string]any{"name": "database:reports", "throughput": 1, "runtime_ms": nil},
+		},
+	})
+}
+
+func TestTheMetricsListIsEmptyBeforeTheFirstSnapshot(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+
+	client.GetJSON("/queue-go/api/metrics?kind=jobs").AssertOK().AssertExactJSON(map[string]any{
+		"kind": "jobs", "snapshot_at": nil, "graphs_available": true, "entries": []any{},
+	})
+}
+
+func TestGraphsAreUnavailableWithAShortRetention(t *testing.T) {
+	for keep, want := range map[time.Duration]bool{5 * time.Minute: false, 10 * time.Minute: true} {
+		client := newAPIApp(t, queuego.New(func(cfg *queuego.Config) { cfg.KeepCompleted = keep }))
+		if got := metricsBody(client, "jobs")["graphs_available"]; got != want {
+			t.Errorf("with %s kept, graphs_available is %v, want %v", keep, got, want)
+		}
+	}
+}
+
+func TestASeriesCoversEveryKeptSlot(t *testing.T) {
+	client := newAPIApp(t, queuego.New(func(cfg *queuego.Config) { cfg.KeepSnapshots = 4 }))
+	client.TravelTo(slot1015.Add(6 * time.Minute))
+	insertSnapshot(t, client, slot1000, "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1000, "job", "app/jobs.A", 3, 200)
+	insertSnapshot(t, client, slot1005, "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1015, "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1015, "job", "app/jobs.A", 1, 50)
+
+	client.GetJSON(seriesPath("jobs", "app/jobs.A")).AssertOK().AssertExactJSON(map[string]any{
+		"kind": "jobs", "name": "app/jobs.A", "bucket_minutes": 5,
+		"points": []any{
+			map[string]any{"bucket": "2026-12-19T10:00:00Z", "recorded": true, "throughput": 3, "runtime_ms": 200},
+			map[string]any{"bucket": "2026-12-19T10:05:00Z", "recorded": true, "throughput": 0, "runtime_ms": nil},
+			map[string]any{"bucket": "2026-12-19T10:10:00Z", "recorded": false, "throughput": 0, "runtime_ms": nil},
+			map[string]any{"bucket": "2026-12-19T10:15:00Z", "recorded": true, "throughput": 1, "runtime_ms": 50},
+		},
+	})
+}
+
+func TestAQueueSeriesUsesTheQueuesKind(t *testing.T) {
+	client := newAPIApp(t, queuego.New(func(cfg *queuego.Config) { cfg.KeepSnapshots = 1 }))
+	client.TravelTo(statsNow)
+	insertSnapshot(t, client, slot1005, "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1005, "queue", "database:default", 4, 90)
+
+	client.GetJSON(seriesPath("queues", "database:default")).AssertOK().AssertExactJSON(map[string]any{
+		"kind": "queues", "name": "database:default", "bucket_minutes": 5,
+		"points": []any{map[string]any{"bucket": "2026-12-19T10:05:00Z", "recorded": true, "throughput": 4, "runtime_ms": 90}},
+	})
+}
+
+func TestASeriesForAnUnknownNameIsNotFound(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	client.TravelTo(statsNow)
+	insertSnapshot(t, client, slot1005, "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1005, "job", "app/jobs.A", 1, 1)
+
+	client.GetJSON(seriesPath("jobs", "app/jobs.Nope")).AssertNotFound()
+	client.GetJSON(seriesPath("queues", "app/jobs.A")).AssertNotFound()
+}
+
+func TestASeriesWithNoRecordedBucketIsNotFound(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	client.TravelTo(statsNow)
+
+	client.GetJSON(seriesPath("jobs", "app/jobs.A")).AssertNotFound()
+}
+
+func TestASeriesIgnoresANameOnlyInTrimmedBuckets(t *testing.T) {
+	client := newAPIApp(t, queuego.New(func(cfg *queuego.Config) { cfg.KeepSnapshots = 2 }))
+	client.TravelTo(statsNow)
+	insertSnapshot(t, client, slot1000.Add(-time.Hour), "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1000.Add(-time.Hour), "job", "app/jobs.Old", 1, 1)
+
+	client.GetJSON(seriesPath("jobs", "app/jobs.Old")).AssertNotFound()
+}
+
+func TestAwkwardNamesNeverError(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	client.TravelTo(statsNow)
+	insertSnapshot(t, client, slot1005, "bucket", "", 0, nil)
+	seeded := []string{"app/jobs.Send Invoice", "100%", "作业"}
+	for _, name := range seeded {
+		insertSnapshot(t, client, slot1005, "job", name, 1, 10)
+	}
+
+	for _, name := range append(seeded, strings.Repeat("x", 300), "") {
+		res := client.GetJSON(seriesPath("jobs", name))
+		if slices.Contains(seeded, name) {
+			res.AssertOK().AssertJSONPath("name", name)
+		} else {
+			res.AssertNotFound()
+		}
+	}
+	client.GetJSON("/queue-go/api/metrics/series?kind=jobs").AssertNotFound()
+}
+
+func TestAnUnknownKindIsTreatedAsJobs(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	client.TravelTo(statsNow)
+	insertSnapshot(t, client, slot1005, "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1005, "job", "app/jobs.A", 1, 10)
+	insertSnapshot(t, client, slot1005, "queue", "database:default", 1, 10)
+
+	for _, kind := range []string{"", "bogus", "job"} {
+		body := metricsBody(client, kind)
+		entries := body["entries"].([]any)
+		if body["kind"] != "jobs" || len(entries) != 1 || entries[0].(map[string]any)["name"] != "app/jobs.A" {
+			t.Errorf("kind %q answered %v, want the jobs list", kind, body)
+		}
+		client.GetJSON(seriesPath(kind, "app/jobs.A")).AssertOK().AssertJSONPath("kind", "jobs")
+	}
+}
+
+func TestMetricsSurviveAMissingSnapshotTable(t *testing.T) {
+	logs := captureLogs(t)
+	client := newAPIApp(t, queuego.New())
+	client.TravelTo(statsNow)
+	if _, err := db.Exec(client.Context(), "drop table queue_go_snapshots"); err != nil {
+		t.Fatal(err)
+	}
+
+	client.GetJSON("/queue-go/api/metrics?kind=jobs").AssertOK().AssertExactJSON(map[string]any{
+		"kind": "jobs", "snapshot_at": nil, "graphs_available": true, "entries": []any{},
+	})
+	client.GetJSON(seriesPath("jobs", "app/jobs.A")).AssertNotFound()
+	if n := strings.Count(logs.String(), `level=ERROR msg="queuego couldn't read the snapshots"`); n != 2 {
+		t.Errorf("the logs report %d failed snapshot reads, want 2:\n%s", n, logs)
+	}
+}
+
+func TestMetricsAreBehindTheAccessCheck(t *testing.T) {
+	client := newAPIApp(t, queuego.New(), production)
+
+	client.GetJSON("/queue-go/api/metrics?kind=jobs").AssertForbidden()
+	client.GetJSON(seriesPath("jobs", "app/jobs.A")).AssertForbidden()
 }

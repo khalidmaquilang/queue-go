@@ -40,6 +40,8 @@ func (p *Package) routes(route *routing.Router) {
 	g := route.Prefix("/" + p.config.Path).Middleware(access{pkg: p})
 	g.Get("/", p.dashboard).Name("queue-go.dashboard")
 	g.Get("/api/stats", p.stats).Name("queue-go.stats")
+	g.Get("/api/metrics", p.metrics).Name("queue-go.metrics")
+	g.Get("/api/metrics/series", p.metricSeries).Name("queue-go.metrics.series")
 	g.Get("/api/queues", p.queues).Name("queue-go.queues")
 	g.Get("/api/jobs", p.jobs).Name("queue-go.jobs")
 	g.Get("/api/jobs/{id}", p.job).Name("queue-go.jobs.show")
