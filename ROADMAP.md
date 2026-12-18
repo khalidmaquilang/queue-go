@@ -8,10 +8,10 @@ starts, and each gets its own design before any code is written.
 | --- | --- | --- |
 | 1 | Job tracking and dashboard | Merged ([#1](https://github.com/khalidmaquilang/queue-go/pull/1)), not yet released |
 | 2 | Statistics | Merged ([#2](https://github.com/khalidmaquilang/queue-go/pull/2)), not yet released |
-| 3 | Batches, alerts, tags and silencing | Batches built on `feature/batches`; the rest planned |
+| 3 | Batches, alerts, tags and silencing | Batches merged ([#3](https://github.com/khalidmaquilang/queue-go/pull/3)); alerts built on `feature/alerts`; tags planned |
 | 4 | Supervisors | Planned |
 
-Project 3's alerts and tags slices and project 4 are scope outlines, not designs. Details will change when
+Project 3's tags slice and project 4 are scope outlines, not designs. Details will change when
 each one is designed.
 
 ## 1. Job tracking and dashboard
@@ -92,14 +92,18 @@ Depends on project 1. Design:
 Status: three slices, each designed on its own. Depends on project 1;
 alerts on wait time are better with project 2.
 
-1. **Batches.** Built on `feature/batches`, not yet released. Design:
+1. **Batches.** Merged to `main` ([#3](https://github.com/khalidmaquilang/queue-go/pull/3)), not yet released. Design:
    [batches design](docs/superpowers/specs/2026-12-19-queue-go-batches-design.md).
    - Batches screen: progress, failures, created time and status.
    - Batch screen: counts, the batch's jobs, retry failed and cancel,
      using the framework's `RetryBatch` and `CancelBatch`.
    - A batch is listed while queue-go tracks one of its jobs.
-2. **Alerts.** Planned. Notify when a queue's wait passes a threshold.
-   Open question: which notification channels to support first.
+2. **Alerts.** Built on `feature/alerts`, not yet released. Design:
+   [alerts design](docs/superpowers/specs/2026-12-19-queue-go-alerts-design.md).
+   - A queue whose wait passes its threshold raises a `LongWait` event,
+     and a mail, Slack or SMS notification when routes are set.
+   - Checked every minute by `queue-go:alert`; a queue that stays slow
+     alerts again every `AlertEvery`.
 3. **Tags and silencing.** Planned.
    - Tag jobs, filter by tag, and monitor a tag.
    - Silence noisy job types so they stay out of the completed list.
