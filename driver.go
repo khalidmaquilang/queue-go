@@ -16,6 +16,9 @@ type recorder interface {
 	recordReserve(ctx context.Context, connection, queue string, payload []byte, attempts int) error
 	recordRelease(ctx context.Context, payload []byte, delay time.Duration) error
 	recordSettled(ctx context.Context, payload []byte) error
+	// recordBackendFailure is recordSettled for a job whose backend keeps
+	// its permanent failure, in place of the application's failed jobs.
+	recordBackendFailure(ctx context.Context, payload []byte) error
 	recordClear(ctx context.Context, connection, queue string) error
 }
 
@@ -32,6 +35,8 @@ func (noRecorder) recordReserve(context.Context, string, string, []byte, int) er
 func (noRecorder) recordRelease(context.Context, []byte, time.Duration) error { return nil }
 
 func (noRecorder) recordSettled(context.Context, []byte) error { return nil }
+
+func (noRecorder) recordBackendFailure(context.Context, []byte) error { return nil }
 
 func (noRecorder) recordClear(context.Context, string, string) error { return nil }
 
@@ -253,7 +258,9 @@ type failingJob struct {
 func (j *failingJob) Fail(ctx context.Context, err error) (bool, error) {
 	held, failErr := j.failer.Fail(ctx, err)
 	if held && failErr == nil {
-		j.settled(ctx)
+		j.t.record(ctx, "settlement", func(ctx context.Context, r recorder) error {
+			return r.recordBackendFailure(ctx, j.Payload())
+		})
 	}
 
 	return held, failErr

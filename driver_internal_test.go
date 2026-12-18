@@ -59,6 +59,10 @@ func (f *fakeRecorder) recordSettled(context.Context, []byte) error {
 	return f.record(recordedCall{name: "settled"})
 }
 
+func (f *fakeRecorder) recordBackendFailure(context.Context, []byte) error {
+	return f.record(recordedCall{name: "backendFailure"})
+}
+
 func (f *fakeRecorder) recordClear(_ context.Context, connection, queue string) error {
 	return f.record(recordedCall{"clear", connection, queue})
 }
@@ -271,6 +275,8 @@ func (failingRecorder) recordRelease(context.Context, []byte, time.Duration) err
 
 func (failingRecorder) recordSettled(context.Context, []byte) error { return errDown }
 
+func (failingRecorder) recordBackendFailure(context.Context, []byte) error { return errDown }
+
 func (failingRecorder) recordClear(context.Context, string, string) error { return errDown }
 
 type panickingRecorder struct{}
@@ -292,6 +298,8 @@ func (panickingRecorder) recordRelease(context.Context, []byte, time.Duration) e
 }
 
 func (panickingRecorder) recordSettled(context.Context, []byte) error { panic(errDown) }
+
+func (panickingRecorder) recordBackendFailure(context.Context, []byte) error { panic(errDown) }
 
 func (panickingRecorder) recordClear(context.Context, string, string) error { panic(errDown) }
 
@@ -403,7 +411,7 @@ func TestAReservedJobIsAFailerOnlyWhenTheDriversJobIs(t *testing.T) {
 	if held, err := failer.Fail(t.Context(), errDown); !held || err != nil {
 		t.Fatalf("Fail returned %t, %v, want true, nil", held, err)
 	}
-	assertCalls(t, fake, "reserve", "settled")
+	assertCalls(t, fake, "reserve", "backendFailure")
 }
 
 // withReporting adds a second database, reporting, that has no jobs table.
@@ -466,6 +474,8 @@ func (hangingRecorder) recordRelease(ctx context.Context, _ []byte, _ time.Durat
 }
 
 func (hangingRecorder) recordSettled(ctx context.Context, _ []byte) error { return hang(ctx) }
+
+func (hangingRecorder) recordBackendFailure(ctx context.Context, _ []byte) error { return hang(ctx) }
 
 func (hangingRecorder) recordClear(ctx context.Context, _, _ string) error { return hang(ctx) }
 

@@ -33,7 +33,10 @@ type Job struct {
 	FinishedAt                  *time.Time
 	Attempts                    int
 	Error                       string
-	UpdatedAt                   time.Time
+	// BackendFailed is set when the job's backend, such as Laravel Cloud,
+	// kept its permanent failure instead of the application.
+	BackendFailed bool
+	UpdatedAt     time.Time
 }
 
 // Attempt is one run of a job.
@@ -173,6 +176,19 @@ func (store) recordSettled(ctx context.Context, payload []byte) error {
 	}
 
 	return complete(defaultDatabase(ctx), p.ID)
+}
+
+func (store) recordBackendFailure(ctx context.Context, payload []byte) error {
+	p, ok := parsePayload(payload)
+	if !ok {
+		return nil
+	}
+	ctx = defaultDatabase(ctx)
+	if _, err := db.Table(jobsTable).WhereEq("id", p.ID).Update(ctx, db.Values{"backend_failed": true}); err != nil {
+		return err
+	}
+
+	return complete(ctx, p.ID)
 }
 
 func (store) recordClear(ctx context.Context, connection, queue string) error {
@@ -320,20 +336,21 @@ func newRow(p jobPayload, connection, queue string, now time.Time) db.Values {
 	}
 
 	return db.Values{
-		"id":            p.ID,
-		"name":          p.Name,
-		"connection":    connection,
-		"queue":         queue,
-		"status":        string(StatusPending),
-		"data":          data,
-		"batch_id":      p.BatchID,
-		"dispatched_at": dispatched,
-		"available_at":  nil,
-		"reserved_at":   nil,
-		"finished_at":   nil,
-		"attempts":      0,
-		"error":         "",
-		"updated_at":    now,
+		"id":             p.ID,
+		"name":           p.Name,
+		"connection":     connection,
+		"queue":          queue,
+		"status":         string(StatusPending),
+		"data":           data,
+		"batch_id":       p.BatchID,
+		"dispatched_at":  dispatched,
+		"available_at":   nil,
+		"reserved_at":    nil,
+		"finished_at":    nil,
+		"attempts":       0,
+		"error":          "",
+		"backend_failed": false,
+		"updated_at":     now,
 	}
 }
 
@@ -396,13 +413,15 @@ func (store) listJobs(ctx context.Context, statuses []Status, page int) ([]Job, 
 	return jobs, int64(total), err
 }
 
-// failedIDs returns the ids of the tracked jobs that failed, newest change
-// first.
-func (store) failedIDs(ctx context.Context) ([]string, error) {
-	return db.Table(jobsTable).
-		WhereEq("status", string(StatusFailed)).
-		OrderByDesc("updated_at").OrderByDesc("id").
-		Pluck[string](defaultDatabase(ctx), "id")
+// failedIDs returns the ids of the tracked jobs that failed, or with
+// backendOnly of those whose backend kept the failure, newest change first.
+func (store) failedIDs(ctx context.Context, backendOnly bool) ([]string, error) {
+	q := db.Table(jobsTable).WhereEq("status", string(StatusFailed))
+	if backendOnly {
+		q = q.WhereEq("backend_failed", true)
+	}
+
+	return q.OrderByDesc("updated_at").OrderByDesc("id").Pluck[string](defaultDatabase(ctx), "id")
 }
 
 // jobsByID returns the tracked jobs with the ids, keyed by id.

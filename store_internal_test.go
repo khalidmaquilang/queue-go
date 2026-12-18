@@ -552,3 +552,41 @@ func TestTheCompletedListIsOrderedByLastChange(t *testing.T) {
 		t.Fatalf("the completed list is %+v, want second then first", jobs)
 	}
 }
+
+func TestAFailureTheBackendKeptIsFlaggedUntilTheJobIsRetried(t *testing.T) {
+	ctx := newStoreContext(t)
+	s := store{}
+	push(t, ctx, "01a", 0)
+	reserve(t, ctx, "01a", 1)
+	if err := s.recordBackendFailure(ctx, payloadFor("01a")); err != nil {
+		t.Fatal(err)
+	}
+	failFor(t, ctx, "01a")
+
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusFailed)
+	if !job.BackendFailed {
+		t.Fatalf("the job isn't flagged as kept by its backend: %+v", job)
+	}
+
+	push(t, ctx, "01a", 0)
+	job, _ = mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusPending)
+	if job.BackendFailed {
+		t.Fatalf("the retried job is still flagged as kept by its backend: %+v", job)
+	}
+}
+
+func TestAFailureTheBackendKeptBeforeTheEventIsCompletedThenFailed(t *testing.T) {
+	ctx := newStoreContext(t)
+	push(t, ctx, "01a", 0)
+	if err := (store{}).recordBackendFailure(ctx, payloadFor("01a")); err != nil {
+		t.Fatal(err)
+	}
+
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusCompleted)
+	if !job.BackendFailed || job.FinishedAt == nil {
+		t.Fatalf("stored %+v", job)
+	}
+}

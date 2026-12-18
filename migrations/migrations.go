@@ -28,6 +28,7 @@ func createTables(ctx context.Context) error {
 		table.Timestamp("finished_at").Nullable()
 		table.Integer("attempts").Default(0)
 		table.LongText("error").Default("")
+		table.Boolean("backend_failed").Default(false)
 		table.Timestamp("updated_at")
 
 		table.Index("status", "updated_at")

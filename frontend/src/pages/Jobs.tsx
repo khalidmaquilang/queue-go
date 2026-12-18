@@ -59,7 +59,7 @@ export function Jobs({ status }: { status: 'pending' | 'completed' }) {
 							</tr>
 						))}
 					</Table>
-					<Pager page={page} perPage={data.per_page} shown={data.data.length} total={data.total} onPage={setPage} />
+					<Pager page={data.page} perPage={data.per_page} shown={data.data.length} total={data.total} onPage={setPage} />
 				</>
 			)}
 		</Section>

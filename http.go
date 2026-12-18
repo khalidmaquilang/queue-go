@@ -220,13 +220,17 @@ type failedJSON struct {
 
 type failedPageJSON struct {
 	pageJSON[failedJSON]
-	Retryable bool   `json:"retryable"`
-	Reason    string `json:"reason"`
+	Retryable bool `json:"retryable"`
+	// RetryableTotal is how many failed jobs the application stored.
+	RetryableTotal int    `json:"retryable_total"`
+	Reason         string `json:"reason"`
 }
 
 // failed lists the application's failed jobs, then the tracked jobs that
-// failed without the application storing them, such as on Laravel Cloud or
-// with failed jobs discarded. Only the application's can be retried.
+// failed without the application storing them: every tracked failure when the
+// application keeps none, and otherwise those whose backend kept the failure,
+// such as Laravel Cloud's. A tracked failure the application stored and then
+// forgot isn't listed again. Only the application's can be retried.
 func (p *Package) failed(r *web.Request) *web.Response {
 	page := pageOf(r)
 	s := store{}
@@ -238,7 +242,7 @@ func (p *Package) failed(r *web.Request) *web.Response {
 		if err != nil {
 			return web.Fail(err)
 		}
-		stored, body.Retryable = all, true
+		stored, body.Retryable, body.RetryableTotal = all, true, len(all)
 	} else {
 		body.Reason = noFailedStore
 	}
@@ -246,7 +250,7 @@ func (p *Package) failed(r *web.Request) *web.Response {
 	for _, f := range stored {
 		isStored[string(f.ID)] = true
 	}
-	failedIDs, err := s.failedIDs(r)
+	failedIDs, err := s.failedIDs(r, body.Retryable)
 	if err != nil {
 		return web.Fail(err)
 	}

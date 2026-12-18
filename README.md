@@ -52,7 +52,7 @@ The dashboard is a single page with four screens:
 - **Dashboard**: each queue with its pending, delayed and running counts, and the failed jobs below it.
 - **Pending**: jobs that are waiting, delayed or running, with how long they have waited or run.
 - **Completed**: finished jobs, newest first, with their last attempt's outcome and runtime, and their attempts.
-- **Failed**: the jobs in your failed-jobs table, with their error. Retry one, delete one, or retry them all. Tracked jobs that failed without reaching that table, such as on Laravel Cloud, follow them; they can't be retried from the dashboard.
+- **Failed**: the jobs in your failed-jobs table, with their error. Retry one, delete one, or retry them all. Failures that Laravel Cloud's managed queues keep in place of that table follow them, read-only. When your application keeps no failed jobs at all (`Discard`), every tracked failure is listed read-only.
 
 Lists show 50 jobs a page and refresh every three seconds. Clicking a job opens its detail page: its fields, its data, and every attempt with its start, duration, outcome and error.
 
@@ -134,7 +134,7 @@ The wrapped driver keeps exactly the optional interfaces of the driver inside it
 - Tracing spans of tracked jobs report the wrapper's package, `queue-go`, as `messaging.system`, instead of `database`, `redis` or `aws_sqs`.
 - The package reads the framework's queue payload, whose format is internal to the framework. A framework upgrade may need a package update.
 - Only jobs that a worker with the package installed reserves and finishes are tracked to the end. A job run by a worker built without the package stays pending in the tracked lists until `queue-go:prune` removes it as stale.
-- Deleting a failed job removes it from your failed-jobs table; its tracked record stays, reachable from its detail page, until it is pruned.
+- Deleting a failed job (from the dashboard, `queue:forget` or `queue:flush`) removes it from your failed-jobs table and from the Failed screen. Its tracked record stays until it is pruned, reachable only by its detail URL (`#/jobs/<id>`).
 - The JSON API under `/<path>/api` serves the dashboard. It is internal and may change in any release.
 - Databases: developed and tested on SQLite and PostgreSQL. MySQL and MariaDB are not yet verified.
 - This release has no statistics, tags, batch screen or worker supervision yet. They are planned.

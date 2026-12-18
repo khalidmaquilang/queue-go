@@ -63,6 +63,7 @@ export interface Page<T> {
 
 export interface FailedPage extends Page<FailedJob> {
 	retryable: boolean;
+	retryable_total: number;
 	reason: string;
 }
 

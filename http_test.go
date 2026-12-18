@@ -268,45 +268,116 @@ func TestDiscardedFailedJobsAreReadOnly(t *testing.T) {
 		AssertJSONPath("total", 1).
 		AssertJSONPath("data.0.id", string(id)).
 		AssertJSONPath("data.0.attempts", 1).
-		AssertJSONPath("data.0.retryable", false)
+		AssertJSONPath("data.0.retryable", false).
+		AssertJSONPath("retryable_total", 0)
 
 	client.PostJSON("/queue-go/api/failed/"+string(id)+"/retry", nil).AssertConflict()
 	client.PostJSON("/queue-go/api/failed/retry", nil).AssertConflict()
 	client.DeleteJSON("/queue-go/api/failed/" + string(id)).AssertConflict()
 }
 
-func TestAFailureTheApplicationDidNotStoreIsListedReadOnly(t *testing.T) {
-	client := newAPIApp(t, queuego.New())
+// backendKeepsFailures is a queue on the jobs table whose backend records
+// permanent failures itself, as Laravel Cloud's does: its jobs are
+// queue.Failers.
+type backendKeepsFailures struct{}
+
+func (backendKeepsFailures) jobs(ctx context.Context) *queue.DatabaseDriver {
+	return queue.NewDatabaseDriver(db.From(ctx), "jobs")
+}
+
+func (b backendKeepsFailures) Push(ctx context.Context, name string, payload []byte, delay time.Duration) error {
+	return b.jobs(ctx).Push(ctx, name, payload, delay)
+}
+
+func (b backendKeepsFailures) Reserve(ctx context.Context, queues []string) (queue.Reserved, error) {
+	job, err := b.jobs(ctx).Reserve(ctx, queues)
+	if job == nil || err != nil {
+		return job, err
+	}
+
+	return keptFailure{job}, nil
+}
+
+func (b backendKeepsFailures) Clear(ctx context.Context, name string) (int64, error) {
+	return b.jobs(ctx).Clear(ctx, name)
+}
+
+type keptFailure struct{ queue.Reserved }
+
+func (j keptFailure) Fail(ctx context.Context, _ error) (bool, error) { return j.Delete(ctx) }
+
+var withBackendKeepingFailures = laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+	options.QueueConnections = map[string]queue.Connection{
+		"backend": {Driver: queuego.Track("backend", backendKeepsFailures{}), Queue: "default"},
+	}
+})
+
+func TestAFailureTheBackendKeptIsListedReadOnly(t *testing.T) {
+	client := newAPIApp(t, queuego.New(), withBackendKeepingFailures)
 	stored := dispatch(t, client, queuego.AlwaysFails{})
 	work(client)
-	now := time.Now()
-	err := db.Table("queue_go_jobs").Insert(client.Context(), db.Values{
-		"id": "cloud-1", "name": "app.CloudJob", "connection": "cloud", "queue": "default", "status": "failed",
-		"data": "null", "batch_id": "", "dispatched_at": now, "finished_at": now, "attempts": 3,
-		"error": "it broke on Laravel Cloud", "updated_at": now,
-	})
+	kept, err := queue.OnConnection("backend").Dispatch(client.Context(), queuego.AlwaysFails{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	client.Command("queue:work backend --stop-when-empty").AssertSuccessful()
+	client.AssertDatabaseCount("failed_jobs", 1)
 
 	client.GetJSON("/queue-go/api/failed").AssertOK().
 		AssertJSONPath("retryable", true).
+		AssertJSONPath("retryable_total", 1).
 		AssertJSONPath("total", 2).
 		AssertJSONPath("data.0.id", string(stored)).
 		AssertJSONPath("data.0.retryable", true).
-		AssertJSONPath("data.1.id", "cloud-1").
-		AssertJSONPath("data.1.name", "app.CloudJob").
-		AssertJSONPath("data.1.connection", "cloud").
-		AssertJSONPath("data.1.attempts", 3).
-		AssertJSONPath("data.1.error", "it broke on Laravel Cloud").
+		AssertJSONPath("data.1.id", string(kept)).
+		AssertJSONPath("data.1.connection", "backend").
+		AssertJSONPath("data.1.attempts", 1).
+		AssertJSONPath("data.1.error", "the job always fails").
 		AssertJSONPath("data.1.retryable", false)
 
-	client.PostJSON("/queue-go/api/failed/cloud-1/retry", nil).AssertNotFound()
-	client.DeleteJSON("/queue-go/api/failed/cloud-1").AssertNotFound()
+	client.PostJSON("/queue-go/api/failed/"+string(kept)+"/retry", nil).AssertNotFound()
+	client.DeleteJSON("/queue-go/api/failed/" + string(kept)).AssertNotFound()
 	client.PostJSON("/queue-go/api/failed/retry", nil).AssertOK().AssertExactJSON(map[string]any{"retried": 1, "failed": 0})
 	client.GetJSON("/queue-go/api/failed").AssertOK().
 		AssertJSONPath("total", 1).
-		AssertJSONPath("data.0.id", "cloud-1")
+		AssertJSONPath("retryable_total", 0).
+		AssertJSONPath("data.0.id", string(kept))
+}
+
+func assertNoFailedJobsListed(t *testing.T, client *laraveltest.Client) {
+	t.Helper()
+	client.GetJSON("/queue-go/api/failed").AssertOK().
+		AssertJSONPath("total", 0).
+		AssertJSONPath("retryable_total", 0).
+		AssertJSONCount("data", 0)
+}
+
+func TestADeletedFailedJobIsNoLongerListed(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	id := dispatch(t, client, queuego.AlwaysFails{})
+	work(client)
+
+	client.DeleteJSON("/queue-go/api/failed/" + string(id)).AssertNoContent()
+
+	assertNoFailedJobsListed(t, client)
+	trackedJob(t, client, id)
+}
+
+func TestAFailedJobForgottenByTheApplicationIsNoLongerListed(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	forgotten := dispatch(t, client, queuego.AlwaysFails{})
+	flushed := dispatch(t, client, queuego.AlwaysFails{})
+	work(client)
+
+	failed := queue.From(client.Context()).Failed()
+	if ok, err := failed.Forget(client.Context(), forgotten); err != nil || !ok {
+		t.Fatalf("Forget returned %t, %v", ok, err)
+	}
+	client.Command("queue:flush").AssertSuccessful()
+	client.AssertDatabaseCount("failed_jobs", 0)
+
+	assertNoFailedJobsListed(t, client)
+	trackedJob(t, client, flushed)
 }
 
 var production = laraveltest.Env(map[string]string{"APP_ENV": "production", "APP_URL": "http://example.com"})

@@ -52,11 +52,11 @@ export function Failed() {
 			return `Retried ${retried} ${retried === 1 ? 'job' : 'jobs'}.` + (failed > 0 ? ` ${failed} could not be retried.` : '');
 		});
 
-	const canRetryAll = data?.retryable && data.total > 0;
+	const canRetryAll = data?.retryable && data.retryable_total > 0;
 	const actions = canRetryAll ? (
 		confirming?.kind === 'retry-all' ? (
 			<div className="flex items-center gap-2 text-sm">
-				<span>Retry every failed job the application stored?</span>
+				<span>{data.retryable_total === 1 ? 'Retry the 1 failed job?' : `Retry all ${data.retryable_total} failed jobs?`}</span>
 				<Button kind="primary" onClick={retryAll}>
 					Retry all
 				</Button>
@@ -143,7 +143,7 @@ export function Failed() {
 							</tr>
 						))}
 					</Table>
-					<Pager page={page} perPage={data.per_page} shown={data.data.length} total={data.total} onPage={setPage} />
+					<Pager page={data.page} perPage={data.per_page} shown={data.data.length} total={data.total} onPage={setPage} />
 				</>
 			)}
 		</Section>
