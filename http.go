@@ -45,6 +45,10 @@ func (p *Package) routes(route *routing.Router) {
 	g.Get("/api/queues", p.queues).Name("queue-go.queues")
 	g.Get("/api/jobs", p.jobs).Name("queue-go.jobs")
 	g.Get("/api/jobs/{id}", p.job).Name("queue-go.jobs.show")
+	g.Get("/api/batches", p.batches).Name("queue-go.batches")
+	g.Get("/api/batches/{id}", p.batch).Name("queue-go.batches.show")
+	g.Post("/api/batches/{id}/retry", p.retryBatch).Name("queue-go.batches.retry")
+	g.Post("/api/batches/{id}/cancel", p.cancelBatch).Name("queue-go.batches.cancel")
 	g.Get("/api/failed", p.failed).Name("queue-go.failed")
 	g.Post("/api/failed/retry", p.retryAll).Name("queue-go.failed.retry-all")
 	g.Post("/api/failed/{id}/retry", p.retry).Name("queue-go.failed.retry")
@@ -173,13 +177,23 @@ func (p *Package) jobs(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	data, err := listed(r, jobs)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(pageJSON[listedJobJSON]{Data: data, Page: page, PerPage: perPage, Total: int(total)})
+}
+
+// listed adds to each job how its last attempt went.
+func listed(ctx context.Context, jobs []Job) ([]listedJobJSON, error) {
 	ids := make([]string, len(jobs))
 	for i, j := range jobs {
 		ids[i] = j.ID
 	}
-	last, err := s.lastAttempts(r, ids)
+	last, err := store{}.lastAttempts(ctx, ids)
 	if err != nil {
-		return web.Fail(err)
+		return nil, err
 	}
 	data := make([]listedJobJSON, len(jobs))
 	for i, j := range jobs {
@@ -190,7 +204,7 @@ func (p *Package) jobs(r *web.Request) *web.Response {
 		}
 	}
 
-	return web.JSON(pageJSON[listedJobJSON]{Data: data, Page: page, PerPage: perPage, Total: int(total)})
+	return data, nil
 }
 
 type attemptJSON struct {

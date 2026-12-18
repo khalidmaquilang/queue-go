@@ -12,6 +12,7 @@ import (
 var All = []db.Migration{
 	{Name: "2026_12_19_000000_create_queue_go_tables", Run: createTables},
 	{Name: "2026_12_20_000000_create_queue_go_snapshots_table", Run: createSnapshotsTable},
+	{Name: "2026_12_21_000000_index_queue_go_jobs_batch", Run: indexBatch},
 }
 
 func createTables(ctx context.Context) error {
@@ -74,5 +75,13 @@ func createSnapshotsTable(ctx context.Context) error {
 		table.Index("status", "connection", "queue", "updated_at")
 		table.Index("status", "available_at")
 		table.DropIndex("queue_go_jobs_status_connection_queue_index")
+	})
+}
+
+// indexBatch serves the Batches screen: grouping jobs by batch and listing one
+// batch's jobs, newest first.
+func indexBatch(ctx context.Context) error {
+	return schema.Alter(ctx, "queue_go_jobs", func(table *schema.Blueprint) {
+		table.Index("batch_id", "dispatched_at")
 	})
 }

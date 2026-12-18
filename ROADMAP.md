@@ -7,11 +7,11 @@ starts, and each gets its own design before any code is written.
 | # | Project | Status |
 | --- | --- | --- |
 | 1 | Job tracking and dashboard | Merged ([#1](https://github.com/khalidmaquilang/queue-go/pull/1)), not yet released |
-| 2 | Statistics | Built on `feature/statistics`, in review, not yet released |
-| 3 | Tags, batches and alerts | Planned |
+| 2 | Statistics | Merged ([#2](https://github.com/khalidmaquilang/queue-go/pull/2)), not yet released |
+| 3 | Batches, alerts, tags and silencing | Batches built on `feature/batches`; the rest planned |
 | 4 | Supervisors | Planned |
 
-Projects 3 and 4 are scope outlines, not designs. Details will change when
+Project 3's alerts and tags slices and project 4 are scope outlines, not designs. Details will change when
 each one is designed.
 
 ## 1. Job tracking and dashboard
@@ -54,7 +54,7 @@ Status: merged to `main`, not yet released.
 
 ## 2. Statistics
 
-Status: built on `feature/statistics`, in review, not yet released.
+Status: merged to `main` ([#2](https://github.com/khalidmaquilang/queue-go/pull/2)), not yet released.
 Depends on project 1. Design:
 [statistics design](docs/superpowers/specs/2026-12-19-queue-go-statistics-design.md).
 
@@ -87,22 +87,24 @@ Depends on project 1. Design:
 - The lost-failure gap of project 1 (a lost write that marks a job
   failed, then a retry) also leaves that job in throughput.
 
-## 3. Tags, batches and alerts
+## 3. Batches, alerts, tags and silencing
 
-Status: planned. Depends on project 1; alerts on wait time are better
-with project 2.
+Status: three slices, each designed on its own. Depends on project 1;
+alerts on wait time are better with project 2.
 
-- Tag jobs, filter by tag, and monitor a tag.
-- Batches screen: progress, failures, retry and cancel, using the
-  framework's batch store.
-- Silence noisy job types so they stay out of the completed list.
-- Notify when a queue's wait passes a threshold.
-
-Open questions for the design:
-
-- How a job declares its tags, given the driver only sees the stored
-  payload.
-- Which notification channels to support first.
+1. **Batches.** Built on `feature/batches`, not yet released. Design:
+   [batches design](docs/superpowers/specs/2026-12-19-queue-go-batches-design.md).
+   - Batches screen: progress, failures, created time and status.
+   - Batch screen: counts, the batch's jobs, retry failed and cancel,
+     using the framework's `RetryBatch` and `CancelBatch`.
+   - A batch is listed while queue-go tracks one of its jobs.
+2. **Alerts.** Planned. Notify when a queue's wait passes a threshold.
+   Open question: which notification channels to support first.
+3. **Tags and silencing.** Planned.
+   - Tag jobs, filter by tag, and monitor a tag.
+   - Silence noisy job types so they stay out of the completed list.
+   - Open question: how a job declares its tags, given the driver only
+     sees the stored payload.
 
 ## 4. Supervisors
 

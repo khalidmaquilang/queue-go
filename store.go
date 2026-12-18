@@ -480,3 +480,38 @@ func (store) queueCounts(ctx context.Context) ([]queueCount, error) {
 
 	return counts, nil
 }
+
+// batchIDs returns one page of the ids of the batches that have tracked jobs
+// and how many such batches there are, newest first. A batch is dated by its
+// earliest job.
+func (store) batchIDs(ctx context.Context, page int) ([]string, int64, error) {
+	ctx = defaultDatabase(ctx)
+	batched := func() *db.Query { return db.Table(jobsTable).Where("batch_id", ">", "") }
+
+	total, err := batched().CountDistinct(ctx, "batch_id")
+	if err != nil {
+		return nil, 0, err
+	}
+	ids, err := batched().
+		GroupBy("batch_id").
+		OrderByRaw("min(dispatched_at) desc").OrderByDesc("batch_id").
+		ForPage(page, perPage).
+		Pluck[string](ctx, "batch_id")
+
+	return ids, int64(total), err
+}
+
+// batchJobs returns one page of a batch's tracked jobs, newest dispatch first,
+// and how many it has.
+func (store) batchJobs(ctx context.Context, batchID string, page int) ([]Job, int64, error) {
+	ctx = defaultDatabase(ctx)
+	q := db.Table(jobsTable).WhereEq("batch_id", batchID)
+
+	total, err := q.Count(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	jobs, err := q.OrderByDesc("dispatched_at").OrderByDesc("id").ForPage(page, perPage).Get[Job](ctx)
+
+	return jobs, int64(total), err
+}

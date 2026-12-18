@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { BatchDetail } from './pages/BatchDetail';
+import { Batches } from './pages/Batches';
 import { Dashboard } from './pages/Dashboard';
 import { Failed } from './pages/Failed';
 import { JobDetail } from './pages/JobDetail';
@@ -12,6 +14,7 @@ const links = [
 	{ href: '#/pending', label: 'Pending' },
 	{ href: '#/completed', label: 'Completed' },
 	{ href: '#/failed', label: 'Failed' },
+	{ href: '#/batches', label: 'Batches' },
 ];
 
 function currentRoute(): string {
@@ -39,6 +42,15 @@ function Page({ route }: { route: string }) {
 	}
 	if (route === '/failed') {
 		return <Failed />;
+	}
+	if (route === '/batches') {
+		return <Batches />;
+	}
+	if (route.startsWith('/batches/') && route.length > '/batches/'.length) {
+		const id = decoded(route.slice('/batches/'.length));
+		if (id !== null) {
+			return <BatchDetail key={id} id={id} />;
+		}
 	}
 	if (route === '/metrics') {
 		return <Metrics key="jobs" kind="jobs" />;
@@ -86,7 +98,7 @@ export function App() {
 		return () => window.removeEventListener('hashchange', onHashChange);
 	}, []);
 
-	const active = route === '/metrics' || route.startsWith('/metrics/') ? '/metrics' : route.startsWith('/jobs/') ? null : route;
+	const active = route === '/metrics' || route.startsWith('/metrics/') ? '/metrics' : route.startsWith('/jobs/') ? null : route.startsWith('/batches/') ? '/batches' : route;
 
 	return (
 		<div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
