@@ -13,6 +13,7 @@ var All = []db.Migration{
 	{Name: "2026_12_19_000000_create_queue_go_tables", Run: createTables},
 	{Name: "2026_12_20_000000_create_queue_go_snapshots_table", Run: createSnapshotsTable},
 	{Name: "2026_12_21_000000_index_queue_go_jobs_batch", Run: indexBatch},
+	{Name: "2026_12_22_000000_add_tags_to_queue_go_jobs", Run: addTags},
 }
 
 func createTables(ctx context.Context) error {
@@ -83,5 +84,13 @@ func createSnapshotsTable(ctx context.Context) error {
 func indexBatch(ctx context.Context) error {
 	return schema.Alter(ctx, "queue_go_jobs", func(table *schema.Blueprint) {
 		table.Index("batch_id", "dispatched_at")
+	})
+}
+
+// addTags holds each job's tags, every one wrapped in newlines so a tag can be
+// found with a plain substring match.
+func addTags(ctx context.Context) error {
+	return schema.Alter(ctx, "queue_go_jobs", func(table *schema.Blueprint) {
+		table.Text("tags").Default("")
 	})
 }

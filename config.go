@@ -43,6 +43,14 @@ type Config struct {
 	// AlertRoutes is who a LongWait is sent to. Nil sends no notification;
 	// the event is dispatched either way.
 	AlertRoutes notification.Routes
+	// Tags names the tags a job is stored with when it is dispatched, such as
+	// "user:5". Nil stores none, and the tags column need not exist. A tag is
+	// trimmed, and an empty tag, a repeat or one containing a newline is
+	// dropped.
+	Tags func(job Job) []string
+	// Silenced lists the tags and job names whose jobs the dashboard leaves
+	// out of its totals.
+	Silenced []string
 	// Authorize decides who may see the dashboard. Nil lets everyone in
 	// when the application runs in the local environment, and no one
 	// elsewhere.
