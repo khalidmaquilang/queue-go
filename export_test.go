@@ -16,6 +16,6 @@ func AppOptions(pkg *Package) laravel.Options {
 			{Name: "0001_01_01_000003_create_jobs_table", Run: queue.CreateTables},
 		},
 		Packages: []laravel.Package{pkg},
-		Jobs:     []any{},
+		Jobs:     []any{Succeeds{}, FailsOnce{}},
 	}
 }
