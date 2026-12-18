@@ -51,8 +51,8 @@ The dashboard is a single page with four screens:
 
 - **Dashboard**: each queue with its pending, delayed and running counts, and the failed jobs below it.
 - **Pending**: jobs that are waiting, delayed or running, with how long they have waited or run.
-- **Completed**: finished jobs, newest first, with their runtime and attempts.
-- **Failed**: the jobs in your failed-jobs table, with their error. Retry one, delete one, or retry them all.
+- **Completed**: finished jobs, newest first, with their last attempt's outcome and runtime, and their attempts.
+- **Failed**: the jobs in your failed-jobs table, with their error. Retry one, delete one, or retry them all. Tracked jobs that failed without reaching that table, such as on Laravel Cloud, follow them; they can't be retried from the dashboard.
 
 Lists show 50 jobs a page and refresh every three seconds. Clicking a job opens its detail page: its fields, its data, and every attempt with its start, duration, outcome and error.
 
@@ -70,7 +70,7 @@ The environment sets the package's settings, and the functions you pass to `New`
 
 `Path` must not be empty or contain whitespace, and every `Keep` duration must be more than zero; otherwise the application fails to start with an error naming the setting.
 
-The `queue-go:prune` command deletes tracked jobs that are past their retention and prints how many it deleted. The package schedules it hourly, so it runs wherever your scheduler runs:
+The `queue-go:prune` command deletes tracked jobs that are past their retention and prints how many it deleted. The package schedules it hourly, so it runs wherever your scheduler runs. Without the scheduler (`laravel schedule:run` every minute, or `laravel schedule:work`), the tables are never trimmed unless you run the command yourself:
 
 ```shell
 laravel queue-go:prune
@@ -93,7 +93,7 @@ queuego.New(func(cfg *queuego.Config) {
 })
 ```
 
-With `Authorize` set, the environment no longer matters: the function alone decides.
+`user.IsAdmin` stands for whatever your application uses to tell who may see the dashboard. With `Authorize` set, the environment no longer matters: the function alone decides.
 
 ### Tracking SQS, Laravel Cloud and custom drivers
 
@@ -121,6 +121,12 @@ When you build an SQS driver yourself, give `sqsqueue.Options` a shared `Cache` 
 
 The wrapped driver keeps exactly the optional interfaces of the driver inside it (`queue.BulkPusher`, `queue.Sizer`, `io.Closer`), so the queue and the worker treat it as they treat the original. `sync` and `discard` connections are never tracked.
 
+### What it costs
+
+- Every write goes to your default database. A job that succeeds on its first attempt adds five small writes: its push, its reservation, its settlement, its attempt and its completion. Each retry adds three more.
+- On `redis` and SQS queues, which otherwise need no SQL, those writes add database work to every dispatch and every job a worker runs.
+- `queue_go_jobs` keeps a plaintext copy of each job's data for as long as the retention settings keep the job, and anyone `Authorize` lets in can read it on the job's detail page.
+
 ### Known limits
 
 - The Failed screen reads the whole failed-jobs table on each refresh, because the framework's failed-jobs store offers no paging. A very large table makes the screen slow; trim it with `queue:flush` (for example `laravel queue:flush --hours=48` on a schedule).
@@ -129,6 +135,8 @@ The wrapped driver keeps exactly the optional interfaces of the driver inside it
 - The package reads the framework's queue payload, whose format is internal to the framework. A framework upgrade may need a package update.
 - Only jobs that a worker with the package installed reserves and finishes are tracked to the end. A job run by a worker built without the package stays pending in the tracked lists until `queue-go:prune` removes it as stale.
 - Deleting a failed job removes it from your failed-jobs table; its tracked record stays, reachable from its detail page, until it is pruned.
+- The JSON API under `/<path>/api` serves the dashboard. It is internal and may change in any release.
+- Databases: developed and tested on SQLite and PostgreSQL. MySQL and MariaDB are not yet verified.
 - This release has no statistics, tags, batch screen or worker supervision yet. They are planned.
 
 ### Rebuilding the dashboard
@@ -144,8 +152,9 @@ npm run build
 ## Testing
 
 ```shell
-go test ./...
+gofmt -l .
 go vet ./...
+go test ./...
 ```
 
 The tests run on an in-memory SQLite database and need no services. The Redis driver test runs only when `REDIS_URL` names a Redis server. To check the frontend's types, run `npm run types:check` in `frontend/`.
