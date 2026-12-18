@@ -7,6 +7,8 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/queue"
+
+	"github.com/khalidmaquilang/queue-go/migrations"
 )
 
 // Config holds the package's settings.
@@ -31,6 +33,7 @@ func New(configure ...func(cfg *Config)) *Package {
 // Register installs the package in an application.
 func (p *Package) Register(app *laravel.Registrar) error {
 	app.Services(p)
+	app.Migrations(migrations.All...)
 	cfg := app.Config()
 	for name, c := range cfg.Queue.Connections {
 		var inner func(ctx context.Context) (queue.Driver, error)

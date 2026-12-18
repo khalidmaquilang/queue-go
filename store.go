@@ -1,0 +1,278 @@
+package queuego
+
+import (
+	"context"
+	"time"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/queue"
+)
+
+type Status string
+
+const (
+	StatusPending   Status = "pending"
+	StatusDelayed   Status = "delayed"
+	StatusRunning   Status = "running"
+	StatusCompleted Status = "completed"
+	StatusFailed    Status = "failed"
+)
+
+// Job is a tracked job as the dashboard shows it.
+type Job struct {
+	ID, Name, Connection, Queue string
+	Status                      Status
+	Data                        []byte
+	BatchID                     string
+	DispatchedAt                time.Time
+	AvailableAt                 *time.Time
+	ReservedAt                  *time.Time
+	FinishedAt                  *time.Time
+	Attempts                    int
+	Error                       string
+	UpdatedAt                   time.Time
+}
+
+// Attempt is one run of a job.
+type Attempt struct {
+	JobID     string
+	Number    int
+	StartedAt time.Time
+	Duration  time.Duration
+	Outcome   string
+	Error     string
+}
+
+// store records jobs in the package's tables. It writes outside the caller's
+// transaction, so a rolled-back request doesn't erase what the queue did.
+type store struct{}
+
+var _ recorder = store{}
+
+const (
+	jobsTable     = "queue_go_jobs"
+	attemptsTable = "queue_go_attempts"
+)
+
+func (store) recordPush(ctx context.Context, connection, queue string, payload []byte, delay time.Duration) error {
+	p, ok := parsePayload(payload)
+	if !ok {
+		return nil
+	}
+	ctx = db.Outside(ctx)
+	now := date.Now(ctx)
+	row := newRow(p, connection, queue, now)
+	row["status"], row["available_at"] = waiting(now, delay)
+
+	_, err := db.Table(jobsTable).Upsert(ctx, []db.Values{row}, []string{"id"}, nil)
+
+	return err
+}
+
+func (store) recordReserve(ctx context.Context, connection, queue string, payload []byte, attempts int) error {
+	p, ok := parsePayload(payload)
+	if !ok {
+		return nil
+	}
+	ctx = db.Outside(ctx)
+	now := date.Now(ctx)
+	row := newRow(p, connection, queue, now)
+	row["status"] = string(StatusRunning)
+	row["attempts"] = attempts
+	row["reserved_at"] = now
+
+	_, err := db.Table(jobsTable).UpsertSet(ctx, []db.Values{row}, []string{"id"}, db.Values{
+		"status":      db.Excluded("status"),
+		"attempts":    db.Excluded("attempts"),
+		"reserved_at": db.Raw("coalesce(queue_go_jobs.reserved_at, ?)", db.Excluded("reserved_at")),
+		"updated_at":  db.Excluded("updated_at"),
+	})
+
+	return err
+}
+
+func (store) recordRelease(ctx context.Context, payload []byte, delay time.Duration) error {
+	p, ok := parsePayload(payload)
+	if !ok {
+		return nil
+	}
+	ctx = db.Outside(ctx)
+	now := date.Now(ctx)
+	status, availableAt := waiting(now, delay)
+
+	_, err := db.Table(jobsTable).WhereEq("id", p.ID).Update(ctx, db.Values{
+		"status":       status,
+		"available_at": availableAt,
+		"updated_at":   now,
+	})
+
+	return err
+}
+
+func (store) recordSettled(ctx context.Context, payload []byte) error {
+	p, ok := parsePayload(payload)
+	if !ok {
+		return nil
+	}
+
+	return complete(db.Outside(ctx), p.ID)
+}
+
+func (store) recordClear(ctx context.Context, connection, queue string) error {
+	_, err := db.Table(jobsTable).
+		WhereEq("connection", connection).
+		WhereEq("queue", queue).
+		WhereIn("status", []string{string(StatusPending), string(StatusDelayed)}).
+		Delete(db.Outside(ctx))
+
+	return err
+}
+
+func (store) recordProcessed(ctx context.Context, e queue.JobProcessed) error {
+	ctx = db.Outside(ctx)
+	now := date.Now(ctx)
+	id := string(e.Job.ID)
+	if id == "" {
+		return nil
+	}
+	var message string
+	if e.Err != nil {
+		message = e.Err.Error()
+	}
+
+	err := db.Table(attemptsTable).Insert(ctx, db.Values{
+		"job_id":      id,
+		"number":      e.Job.Attempt,
+		"started_at":  now.Add(-e.Duration),
+		"duration_ms": e.Duration.Milliseconds(),
+		"outcome":     e.Outcome.String(),
+		"error":       message,
+	})
+	if err != nil {
+		return err
+	}
+
+	switch e.Outcome {
+	case queue.Succeeded, queue.Deleted, queue.Debounced, queue.MissingModels:
+		return complete(ctx, id)
+	case queue.Failed:
+		return fail(ctx, id, message)
+	}
+
+	return nil
+}
+
+func (store) recordFailed(ctx context.Context, e queue.JobFailed) error {
+	id := string(e.Job.ID)
+	if id == "" {
+		return nil
+	}
+	var message string
+	if e.Err != nil {
+		message = e.Err.Error()
+	}
+
+	return fail(db.Outside(ctx), id, message)
+}
+
+func (store) findJob(ctx context.Context, id string) (Job, []Attempt, bool, error) {
+	ctx = db.Outside(ctx)
+	job, err := db.Table(jobsTable).WhereEq("id", id).First[Job](ctx)
+	if db.IsNotFound(err) {
+		return Job{}, nil, false, nil
+	}
+	if err != nil {
+		return Job{}, nil, false, err
+	}
+
+	rows, err := db.Table(attemptsTable).WhereEq("job_id", id).OrderBy("number").OrderBy("started_at").Get[attemptRow](ctx)
+	if err != nil {
+		return Job{}, nil, false, err
+	}
+	list := make([]Attempt, len(rows))
+	for i, r := range rows {
+		list[i] = Attempt{
+			JobID:     r.JobID,
+			Number:    r.Number,
+			StartedAt: r.StartedAt,
+			Duration:  time.Duration(r.DurationMS) * time.Millisecond,
+			Outcome:   r.Outcome,
+			Error:     r.Error,
+		}
+	}
+
+	return job, list, true, nil
+}
+
+type attemptRow struct {
+	JobID      string
+	Number     int
+	StartedAt  time.Time
+	DurationMS int64 `db:"duration_ms"`
+	Outcome    string
+	Error      string
+}
+
+// newRow is the job's row as a push or a reserve with no earlier push would
+// write it; callers adjust it to the event.
+func newRow(p jobPayload, connection, queue string, now time.Time) db.Values {
+	dispatched := p.DispatchedAt
+	if dispatched.IsZero() {
+		dispatched = now
+	}
+	data := string(p.Data)
+	if data == "" {
+		data = "null"
+	}
+
+	return db.Values{
+		"id":            p.ID,
+		"name":          p.Name,
+		"connection":    connection,
+		"queue":         queue,
+		"status":        string(StatusPending),
+		"data":          data,
+		"batch_id":      p.BatchID,
+		"dispatched_at": dispatched,
+		"available_at":  nil,
+		"reserved_at":   nil,
+		"finished_at":   nil,
+		"attempts":      0,
+		"error":         "",
+		"updated_at":    now,
+	}
+}
+
+// waiting is the status and available time of a job that waits for a worker.
+func waiting(now time.Time, delay time.Duration) (string, any) {
+	if delay > 0 {
+		return string(StatusDelayed), now.Add(delay)
+	}
+
+	return string(StatusPending), nil
+}
+
+// complete marks the job completed, unless it already failed.
+func complete(ctx context.Context, id string) error {
+	now := date.Now(ctx)
+	_, err := db.Table(jobsTable).WhereEq("id", id).Where("status", "<>", string(StatusFailed)).Update(ctx, db.Values{
+		"status":      string(StatusCompleted),
+		"finished_at": now,
+		"updated_at":  now,
+	})
+
+	return err
+}
+
+func fail(ctx context.Context, id, message string) error {
+	now := date.Now(ctx)
+	_, err := db.Table(jobsTable).WhereEq("id", id).Update(ctx, db.Values{
+		"status":      string(StatusFailed),
+		"finished_at": now,
+		"error":       message,
+		"updated_at":  now,
+	})
+
+	return err
+}

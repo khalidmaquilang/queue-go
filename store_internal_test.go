@@ -1,0 +1,342 @@
+package queuego
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/queue"
+)
+
+func newStoreClient(t *testing.T) *laraveltest.Client {
+	t.Helper()
+	client := newAppRecordingTo(t, nil, nil)
+	client.FreezeSecond()
+
+	return client
+}
+
+func newStoreContext(t *testing.T) context.Context {
+	t.Helper()
+
+	return newStoreClient(t).Context()
+}
+
+func payloadFor(id string) []byte {
+	return []byte(`{"version":1,"id":"` + id + `","job":"app/jobs.Send","data":{"A":1},"dispatched_at":1797638400,"batch":"b1"}`)
+}
+
+func mustFind(t *testing.T, ctx context.Context, id string) (Job, []Attempt) {
+	t.Helper()
+	job, attempts, found, err := store{}.findJob(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found {
+		t.Fatalf("job %s isn't stored", id)
+	}
+
+	return job, attempts
+}
+
+func push(t *testing.T, ctx context.Context, id string, delay time.Duration) {
+	t.Helper()
+	if err := (store{}).recordPush(ctx, "database", "default", payloadFor(id), delay); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertStatus(t *testing.T, job Job, want Status) {
+	t.Helper()
+	if job.Status != want {
+		t.Fatalf("status is %q, want %q", job.Status, want)
+	}
+}
+
+func TestAPushedJobIsPending(t *testing.T) {
+	ctx := newStoreContext(t)
+	push(t, ctx, "01a", 0)
+
+	job, attempts := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusPending)
+	if job.Name != "app/jobs.Send" || job.Connection != "database" || job.Queue != "default" || job.BatchID != "b1" || string(job.Data) != `{"A":1}` {
+		t.Fatalf("stored %+v", job)
+	}
+	if !job.DispatchedAt.Equal(time.Unix(1797638400, 0)) {
+		t.Fatalf("dispatched at %v", job.DispatchedAt)
+	}
+	if job.AvailableAt != nil || job.ReservedAt != nil || job.FinishedAt != nil || job.Attempts != 0 || len(attempts) != 0 {
+		t.Fatalf("a new job has no times, attempts or error: %+v", job)
+	}
+	if !job.UpdatedAt.Equal(date.Now(ctx)) {
+		t.Fatalf("updated at %v, want %v", job.UpdatedAt, date.Now(ctx))
+	}
+}
+
+func TestADelayedPushIsDelayedUntilItsTime(t *testing.T) {
+	ctx := newStoreContext(t)
+	push(t, ctx, "01a", 10*time.Minute)
+
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusDelayed)
+	if job.AvailableAt == nil || !job.AvailableAt.Equal(date.Now(ctx).Add(10*time.Minute)) {
+		t.Fatalf("available at %v", job.AvailableAt)
+	}
+}
+
+func TestAReservedJobIsRunningWithItsAttemptCount(t *testing.T) {
+	client := newStoreClient(t)
+	ctx := client.Context()
+	push(t, ctx, "01a", 0)
+	if err := (store{}).recordReserve(ctx, "database", "default", payloadFor("01a"), 2); err != nil {
+		t.Fatal(err)
+	}
+
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusRunning)
+	if job.Attempts != 2 || job.ReservedAt == nil || !job.ReservedAt.Equal(date.Now(ctx)) {
+		t.Fatalf("stored %+v", job)
+	}
+
+	first := *job.ReservedAt
+	client.Travel(time.Minute)
+	if err := (store{}).recordReserve(ctx, "database", "default", payloadFor("01a"), 3); err != nil {
+		t.Fatal(err)
+	}
+	job, _ = mustFind(t, ctx, "01a")
+	if job.Attempts != 3 || !job.ReservedAt.Equal(first) {
+		t.Fatalf("a second reservation keeps the first reserved_at: %+v", job)
+	}
+}
+
+func TestAReservationOfAnUnseenJobInsertsIt(t *testing.T) {
+	ctx := newStoreContext(t)
+	if err := (store{}).recordReserve(ctx, "database", "default", payloadFor("01a"), 1); err != nil {
+		t.Fatal(err)
+	}
+
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusRunning)
+	if job.Name != "app/jobs.Send" || job.Queue != "default" {
+		t.Fatalf("stored %+v", job)
+	}
+}
+
+func TestAReleasedJobGoesBackToPending(t *testing.T) {
+	ctx := newStoreContext(t)
+	push(t, ctx, "01a", 0)
+	s := store{}
+	if err := s.recordReserve(ctx, "database", "default", payloadFor("01a"), 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordRelease(ctx, payloadFor("01a"), 0); err != nil {
+		t.Fatal(err)
+	}
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusPending)
+
+	if err := s.recordRelease(ctx, payloadFor("01a"), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	job, _ = mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusDelayed)
+	if job.AvailableAt == nil || !job.AvailableAt.Equal(date.Now(ctx).Add(time.Minute)) {
+		t.Fatalf("available at %v", job.AvailableAt)
+	}
+}
+
+func TestASettledJobIsCompleted(t *testing.T) {
+	ctx := newStoreContext(t)
+	push(t, ctx, "01a", 0)
+	if err := (store{}).recordSettled(ctx, payloadFor("01a")); err != nil {
+		t.Fatal(err)
+	}
+
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusCompleted)
+	if job.FinishedAt == nil || !job.FinishedAt.Equal(date.Now(ctx)) {
+		t.Fatalf("finished at %v", job.FinishedAt)
+	}
+}
+
+func failedEvent(id string) queue.JobFailed {
+	return queue.JobFailed{Job: queue.JobInfo{ID: queue.JobID(id)}, Err: errors.New("boom")}
+}
+
+func TestAFailedJobStaysFailedWhenSettledAfterwards(t *testing.T) {
+	ctx := newStoreContext(t)
+	push(t, ctx, "01a", 0)
+	s := store{}
+	if err := s.recordFailed(ctx, failedEvent("01a")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordSettled(ctx, payloadFor("01a")); err != nil {
+		t.Fatal(err)
+	}
+
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusFailed)
+	if job.Error != "boom" || job.FinishedAt == nil {
+		t.Fatalf("stored %+v", job)
+	}
+}
+
+func TestAFailedJobStaysFailedWhenSettledFirst(t *testing.T) {
+	ctx := newStoreContext(t)
+	push(t, ctx, "01a", 0)
+	s := store{}
+	if err := s.recordSettled(ctx, payloadFor("01a")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordFailed(ctx, failedEvent("01a")); err != nil {
+		t.Fatal(err)
+	}
+
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusFailed)
+}
+
+func TestProcessedRecordsAnAttempt(t *testing.T) {
+	ctx := newStoreContext(t)
+	push(t, ctx, "01a", 0)
+	err := store{}.recordProcessed(ctx, queue.JobProcessed{
+		Job:      queue.JobInfo{ID: "01a", Attempt: 1},
+		Outcome:  queue.Retrying,
+		Duration: 250 * time.Millisecond,
+		Err:      errors.New("boom"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	job, attempts := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusPending)
+	if len(attempts) != 1 {
+		t.Fatalf("got %d attempts", len(attempts))
+	}
+	a := attempts[0]
+	if a.JobID != "01a" || a.Number != 1 || a.Duration != 250*time.Millisecond || a.Outcome != "retrying" || a.Error != "boom" {
+		t.Fatalf("stored %+v", a)
+	}
+	if !a.StartedAt.Equal(date.Now(ctx).Add(-250 * time.Millisecond)) {
+		t.Fatalf("started at %v", a.StartedAt)
+	}
+}
+
+func TestProcessedOutcomesSetTheJobStatus(t *testing.T) {
+	for outcome, want := range map[queue.Outcome]Status{
+		queue.Succeeded:     StatusCompleted,
+		queue.Deleted:       StatusCompleted,
+		queue.Debounced:     StatusCompleted,
+		queue.MissingModels: StatusCompleted,
+		queue.Failed:        StatusFailed,
+		queue.Released:      StatusPending,
+	} {
+		t.Run(outcome.String(), func(t *testing.T) {
+			ctx := newStoreContext(t)
+			push(t, ctx, "01a", 0)
+			err := store{}.recordProcessed(ctx, queue.JobProcessed{
+				Job:     queue.JobInfo{ID: "01a", Attempt: 1},
+				Outcome: outcome,
+				Err:     errors.New("boom"),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			job, _ := mustFind(t, ctx, "01a")
+			assertStatus(t, job, want)
+			if want == StatusFailed && job.Error != "boom" {
+				t.Fatalf("error is %q", job.Error)
+			}
+		})
+	}
+}
+
+func TestACompletedOutcomeDoesNotUndoAFailure(t *testing.T) {
+	ctx := newStoreContext(t)
+	push(t, ctx, "01a", 0)
+	s := store{}
+	if err := s.recordFailed(ctx, failedEvent("01a")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordProcessed(ctx, queue.JobProcessed{Job: queue.JobInfo{ID: "01a", Attempt: 1}, Outcome: queue.Deleted}); err != nil {
+		t.Fatal(err)
+	}
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusFailed)
+}
+
+func TestPushingAFailedJobAgainResetsIt(t *testing.T) {
+	ctx := newStoreContext(t)
+	push(t, ctx, "01a", 0)
+	s := store{}
+	if err := s.recordReserve(ctx, "database", "default", payloadFor("01a"), 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordFailed(ctx, failedEvent("01a")); err != nil {
+		t.Fatal(err)
+	}
+	push(t, ctx, "01a", 0)
+
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusPending)
+	if job.Attempts != 0 || job.Error != "" || job.FinishedAt != nil || job.ReservedAt != nil {
+		t.Fatalf("stored %+v", job)
+	}
+}
+
+func TestClearingRemovesOnlyWaitingJobs(t *testing.T) {
+	ctx := newStoreContext(t)
+	s := store{}
+	push(t, ctx, "pending", 0)
+	push(t, ctx, "delayed", time.Minute)
+	push(t, ctx, "running", 0)
+	push(t, ctx, "done", 0)
+	if err := s.recordReserve(ctx, "database", "default", payloadFor("running"), 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordSettled(ctx, payloadFor("done")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordPush(ctx, "database", "other", payloadFor("elsewhere"), 0); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.recordClear(ctx, "database", "default"); err != nil {
+		t.Fatal(err)
+	}
+
+	ids, err := db.Table("queue_go_jobs").OrderBy("id").Pluck[string](db.Outside(ctx), "id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 3 || ids[0] != "done" || ids[1] != "elsewhere" || ids[2] != "running" {
+		t.Fatalf("left %v", ids)
+	}
+}
+
+func TestAnUnparseablePayloadWritesNothing(t *testing.T) {
+	ctx := newStoreContext(t)
+	s := store{}
+	if err := s.recordPush(ctx, "database", "default", []byte("a"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordReserve(ctx, "database", "default", []byte("a"), 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordRelease(ctx, []byte("a"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordSettled(ctx, []byte("a")); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := db.Table("queue_go_jobs").Count(ctx)
+	if err != nil || n != 0 {
+		t.Fatalf("count %d, err %v", n, err)
+	}
+}
