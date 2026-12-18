@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"go.laravel.com/config"
+	"go.laravel.com/notification"
 	"go.laravel.com/web"
 )
 
@@ -28,6 +29,18 @@ type Config struct {
 	// KeepSnapshots is how many five-minute buckets of statistics are kept,
 	// from 1 to 2016 (a week). QUEUE_GO_KEEP_SNAPSHOTS sets it.
 	KeepSnapshots int
+	// AlertWait is how long a queue's longest-waiting job may wait before
+	// the queue alerts. QUEUE_GO_ALERT_WAIT sets it, in seconds.
+	AlertWait time.Duration
+	// AlertWaits replaces AlertWait for the queues it names, keyed
+	// "connection:queue". Zero turns that queue's alerts off.
+	AlertWaits map[string]time.Duration
+	// AlertEvery is the shortest gap between two alerts for one queue.
+	// QUEUE_GO_ALERT_EVERY sets it, in minutes.
+	AlertEvery time.Duration
+	// AlertRoutes is who a LongWait is sent to. Nil sends no notification;
+	// the event is dispatched either way.
+	AlertRoutes notification.Routes
 	// Authorize decides who may see the dashboard. Nil lets everyone in
 	// when the application runs in the local environment, and no one
 	// elsewhere.
@@ -43,6 +56,8 @@ func readConfig(env *config.Env, configure []func(cfg *Config)) (Config, error) 
 		KeepFailed:    minutes(env, "QUEUE_GO_KEEP_FAILED", 7*24*60),
 		KeepStale:     minutes(env, "QUEUE_GO_KEEP_STALE", 7*24*60),
 		KeepSnapshots: env.Int("QUEUE_GO_KEEP_SNAPSHOTS", 24),
+		AlertWait:     time.Duration(env.Int("QUEUE_GO_ALERT_WAIT", 60)) * time.Second,
+		AlertEvery:    minutes(env, "QUEUE_GO_ALERT_EVERY", 5),
 	}
 	for _, fn := range configure {
 		fn(&cfg)
@@ -67,9 +82,18 @@ func (c Config) validate() error {
 		{"QUEUE_GO_KEEP_COMPLETED", c.KeepCompleted},
 		{"QUEUE_GO_KEEP_FAILED", c.KeepFailed},
 		{"QUEUE_GO_KEEP_STALE", c.KeepStale},
+		{"QUEUE_GO_ALERT_EVERY", c.AlertEvery},
 	} {
 		if d.value <= 0 {
 			return fmt.Errorf("%s must be more than zero minutes", d.name)
+		}
+	}
+	if c.AlertWait <= 0 {
+		return errors.New("QUEUE_GO_ALERT_WAIT must be more than zero seconds")
+	}
+	for queue, wait := range c.AlertWaits {
+		if wait < 0 {
+			return fmt.Errorf("AlertWaits[%q] must not be negative", queue)
 		}
 	}
 	if c.KeepSnapshots < 1 || c.KeepSnapshots > maxKeepSnapshots {

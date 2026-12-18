@@ -73,6 +73,8 @@ func TestABadSettingStopsTheApplication(t *testing.T) {
 		"negative snapshots":     {"QUEUE_GO_KEEP_SNAPSHOTS", "-1"},
 		"snapshots not a number": {"QUEUE_GO_KEEP_SNAPSHOTS", "abc"},
 		"over a week of buckets": {"QUEUE_GO_KEEP_SNAPSHOTS", "2017"},
+		"zero alert wait":        {"QUEUE_GO_ALERT_WAIT", "0"},
+		"zero alert gap":         {"QUEUE_GO_ALERT_EVERY", "0"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -98,5 +100,46 @@ func TestABadSettingFromCodeNamesTheVariable(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "QUEUE_GO_PATH") {
 		t.Fatalf("got %v, want an error naming QUEUE_GO_PATH", err)
+	}
+}
+
+func TestAlertDefaults(t *testing.T) {
+	cfg := queuego.From(newApp(t).Context()).Config()
+
+	if cfg.AlertWait != time.Minute || cfg.AlertEvery != 5*time.Minute || cfg.AlertWaits != nil || cfg.AlertRoutes != nil {
+		t.Fatalf("defaults are %+v", cfg)
+	}
+}
+
+func TestAlertSettingsReadTheEnvironment(t *testing.T) {
+	client := newApp(t, laraveltest.Env(map[string]string{
+		"QUEUE_GO_ALERT_WAIT":  "90",
+		"QUEUE_GO_ALERT_EVERY": "10",
+	}))
+
+	cfg := queuego.From(client.Context()).Config()
+	if cfg.AlertWait != 90*time.Second || cfg.AlertEvery != 10*time.Minute {
+		t.Fatalf("settings are %+v", cfg)
+	}
+}
+
+func TestAQueuesAlertWaitMayBeZeroButNotNegative(t *testing.T) {
+	register := func(wait time.Duration) error {
+		_, err := laravel.New(laravel.Options{
+			Config: laraveltest.Config(),
+			Env:    config.NewEnv(nil),
+			Packages: []laravel.Package{queuego.New(func(cfg *queuego.Config) {
+				cfg.AlertWaits = map[string]time.Duration{"database:default": wait}
+			})},
+		})
+
+		return err
+	}
+
+	if err := register(0); err != nil {
+		t.Fatalf("zero is refused: %v", err)
+	}
+	if err := register(-time.Second); err == nil || !strings.Contains(err.Error(), "database:default") {
+		t.Fatalf("got %v, want an error naming database:default", err)
 	}
 }
