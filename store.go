@@ -44,8 +44,9 @@ type Attempt struct {
 	Error     string
 }
 
-// store records jobs in the package's tables. It writes outside the caller's
-// transaction, so a rolled-back request doesn't erase what the queue did.
+// store records jobs in the package's tables, on the default database and
+// outside the caller's transaction, so a rolled-back request doesn't erase
+// what the queue did.
 type store struct{}
 
 var _ recorder = store{}
@@ -60,7 +61,7 @@ func (store) recordPush(ctx context.Context, connection, queue string, payload [
 	if !ok {
 		return nil
 	}
-	ctx = db.Outside(ctx)
+	ctx = defaultDatabase(ctx)
 	now := date.Now(ctx)
 	row := newRow(p, connection, queue, now)
 	row["status"], row["available_at"] = waiting(now, delay)
@@ -75,7 +76,7 @@ func (store) recordReserve(ctx context.Context, connection, queue string, payloa
 	if !ok {
 		return nil
 	}
-	ctx = db.Outside(ctx)
+	ctx = defaultDatabase(ctx)
 	now := date.Now(ctx)
 	row := newRow(p, connection, queue, now)
 	row["status"] = string(StatusRunning)
@@ -97,7 +98,7 @@ func (store) recordRelease(ctx context.Context, payload []byte, delay time.Durat
 	if !ok {
 		return nil
 	}
-	ctx = db.Outside(ctx)
+	ctx = defaultDatabase(ctx)
 	now := date.Now(ctx)
 	status, availableAt := waiting(now, delay)
 
@@ -116,7 +117,7 @@ func (store) recordSettled(ctx context.Context, payload []byte) error {
 		return nil
 	}
 
-	return complete(db.Outside(ctx), p.ID)
+	return complete(defaultDatabase(ctx), p.ID)
 }
 
 func (store) recordClear(ctx context.Context, connection, queue string) error {
@@ -124,13 +125,13 @@ func (store) recordClear(ctx context.Context, connection, queue string) error {
 		WhereEq("connection", connection).
 		WhereEq("queue", queue).
 		WhereIn("status", []string{string(StatusPending), string(StatusDelayed)}).
-		Delete(db.Outside(ctx))
+		Delete(defaultDatabase(ctx))
 
 	return err
 }
 
 func (store) recordProcessed(ctx context.Context, e queue.JobProcessed) error {
-	ctx = db.Outside(ctx)
+	ctx = defaultDatabase(ctx)
 	now := date.Now(ctx)
 	id := string(e.Job.ID)
 	if id == "" {
@@ -173,11 +174,11 @@ func (store) recordFailed(ctx context.Context, e queue.JobFailed) error {
 		message = e.Err.Error()
 	}
 
-	return fail(db.Outside(ctx), id, message)
+	return fail(defaultDatabase(ctx), id, message)
 }
 
 func (store) findJob(ctx context.Context, id string) (Job, []Attempt, bool, error) {
-	ctx = db.Outside(ctx)
+	ctx = defaultDatabase(ctx)
 	job, err := db.Table(jobsTable).WhereEq("id", id).First[Job](ctx)
 	if db.IsNotFound(err) {
 		return Job{}, nil, false, nil
@@ -283,7 +284,7 @@ const perPage = 50
 // such jobs there are. Finished jobs come newest finish first, the others
 // newest dispatch first.
 func (store) listJobs(ctx context.Context, statuses []Status, page int) ([]Job, int64, error) {
-	ctx = db.Outside(ctx)
+	ctx = defaultDatabase(ctx)
 	names := make([]string, len(statuses))
 	for i, s := range statuses {
 		names[i] = string(s)
@@ -305,7 +306,7 @@ func (store) listJobs(ctx context.Context, statuses []Status, page int) ([]Job, 
 
 // jobsByID returns the tracked jobs with the ids, keyed by id.
 func (store) jobsByID(ctx context.Context, ids []string) (map[string]Job, error) {
-	jobs, err := db.Table(jobsTable).WhereIn("id", ids).Get[Job](db.Outside(ctx))
+	jobs, err := db.Table(jobsTable).WhereIn("id", ids).Get[Job](defaultDatabase(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -336,7 +337,7 @@ func (store) queueCounts(ctx context.Context) ([]queueCount, error) {
 		Get[struct {
 		Connection, Queue, Status string
 		Total                     int64
-	}](db.Outside(ctx))
+	}](defaultDatabase(ctx))
 	if err != nil {
 		return nil, err
 	}

@@ -16,17 +16,42 @@ import (
 // databaseDriver builds the database driver for a queue connection.
 func databaseDriver(connection, table string) func(ctx context.Context) (queue.Driver, error) {
 	return lazily(func(ctx context.Context) queue.Driver {
-		// The jobs table is written outside the caller's transaction,
-		// as the framework's own driver does.
-		ctx = db.Outside(ctx)
-		// An empty connection is the default database, which
-		// db.Connection does not know by name.
+		// The driver is built once, from whichever context comes first, and
+		// the jobs table must not follow that context's connection or
+		// transaction.
+		ctx = defaultDatabase(ctx)
 		if connection != "" {
 			ctx = db.Connection(ctx, connection)
 		}
 
 		return queue.NewDatabaseDriver(db.From(ctx), table)
 	})
+}
+
+// defaultDatabase returns a copy of ctx whose queries run on the application's
+// default database, outside any transaction, whatever connection ctx was bound
+// to. The framework has no accessor for the default database, and db.Outside
+// keeps a named connection, so the copy hides package db's binding: db.From
+// then falls back to the application's default, as it documents.
+func defaultDatabase(ctx context.Context) context.Context {
+	return unbound{ctx}
+}
+
+// binding is a context with nothing but package db's binding. Its key is
+// unexported, so unbound recognises it by asking binding for each key.
+var (
+	bound   = new(db.DB)
+	binding = bound.Context(context.Background())
+)
+
+type unbound struct{ context.Context }
+
+func (c unbound) Value(key any) any {
+	if binding.Value(key) == bound {
+		return nil
+	}
+
+	return c.Context.Value(key)
 }
 
 // redisDriver builds the Redis driver for a queue connection.

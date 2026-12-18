@@ -391,3 +391,25 @@ func TestAReservedJobIsAFailerOnlyWhenTheDriversJobIs(t *testing.T) {
 	}
 	assertCalls(t, fake, "reserve", "settled")
 }
+
+// withReporting adds a second database, reporting, that has no jobs table.
+func withReporting(cfg *config.Config, _ *config.Env) {
+	cfg.Database.Connections = map[string]config.Connection{"reporting": {URL: "sqlite::memory:"}}
+}
+
+func TestAFirstDispatchOnAnotherDatabaseStillUsesTheDefaultOne(t *testing.T) {
+	client := newAppRecordingTo(t, noRecorder{}, withReporting)
+
+	if _, err := queue.Dispatch(db.Connection(client.Context(), "reporting"), Succeeds{}); err != nil {
+		t.Fatal(err)
+	}
+	client.AssertDatabaseCount("jobs", 1)
+
+	if _, err := queue.Dispatch(client.Context(), Succeeds{}); err != nil {
+		t.Fatal(err)
+	}
+	client.AssertDatabaseCount("jobs", 2)
+
+	client.Command("queue:work --stop-when-empty").AssertSuccessful()
+	client.AssertDatabaseCount("jobs", 0)
+}

@@ -17,7 +17,7 @@ func (p *Package) Prune(ctx context.Context) (int64, error) {
 }
 
 func (store) prune(ctx context.Context, now time.Time, cfg Config) (int64, error) {
-	ctx = db.Outside(ctx)
+	ctx = defaultDatabase(ctx)
 	expired := func(q *db.Query) *db.Query {
 		return q.
 			WhereGroup(func(q *db.Query) *db.Query {

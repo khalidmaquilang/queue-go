@@ -340,3 +340,22 @@ func TestAnUnparseablePayloadWritesNothing(t *testing.T) {
 		t.Fatalf("count %d, err %v", n, err)
 	}
 }
+
+func TestTrackingFromAnotherDatabasesContextWritesToTheDefaultOne(t *testing.T) {
+	client := newAppRecordingTo(t, nil, withReporting)
+	ctx := client.Context()
+
+	if err := (store{}).recordPush(db.Connection(ctx, "reporting"), "database", "default", payloadFor("01a"), 0); err != nil {
+		t.Fatal(err)
+	}
+	mustFind(t, ctx, "01a")
+	if _, _, found, err := (store{}).findJob(db.Connection(ctx, "reporting"), "01a"); err != nil || !found {
+		t.Fatalf("a read from the reporting context found %t, %v; want the default database's job", found, err)
+	}
+
+	id, err := queue.Dispatch(db.Connection(ctx, "reporting"), Succeeds{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustFind(t, ctx, string(id))
+}
