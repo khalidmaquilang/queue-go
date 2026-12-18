@@ -2,6 +2,7 @@ package queuego_test
 
 import (
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
@@ -13,11 +14,12 @@ func newSnapshotApp(t *testing.T) *laraveltest.Client {
 
 func TestTheSnapshotCommandReportsItsCount(t *testing.T) {
 	client := newSnapshotApp(t)
+	client.TravelTo(time.Date(2026, 12, 19, 12, 2, 0, 0, time.UTC))
 
-	client.Command("queue-go:snapshot").AssertSuccessful().
-		AssertOutputContains("Recorded ").
-		AssertOutputContains(" snapshots.")
+	client.Command("queue-go:snapshot").AssertSuccessful().AssertOutputContains("Recorded 11 snapshots.")
 	client.Command("queue-go:snapshot").AssertSuccessful().AssertOutputContains("Recorded 0 snapshots.")
+	client.Travel(4 * time.Minute)
+	client.Command("queue-go:snapshot").AssertSuccessful().AssertOutputContains("Recorded 1 snapshot.")
 }
 
 func TestClearingTheMetricsDeletesEverySnapshot(t *testing.T) {

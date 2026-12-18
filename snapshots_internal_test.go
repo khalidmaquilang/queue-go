@@ -3,6 +3,7 @@ package queuego
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -353,6 +354,31 @@ func TestScheduledRunsRecordNothingWithSixMinutesKept(t *testing.T) {
 	if From(ctx).Config().KeepCompleted >= graphsNeedKept {
 		t.Fatal("graphs are available with 6 minutes kept")
 	}
+}
+
+func TestABucketThatFailsToRecordDoesNotStopTheOthers(t *testing.T) {
+	client := newStoreClient(t)
+	ctx := client.Context()
+	From(ctx).config.KeepCompleted = 20 * time.Minute
+	seedSnapshot(t, ctx, at(9, 0, 0), kindBucket, "", 0, nil)
+	seedFinished(t, ctx, "p1", "Poison", StatusCompleted, at(11, 46, 0))
+	seedFinished(t, ctx, "a1", "A", StatusCompleted, at(11, 56, 0), 100*time.Millisecond)
+	_, err := db.Exec(ctx, `create trigger refuse_poison before insert on queue_go_snapshots
+		when new.name = 'Poison' begin select raise(abort, 'poison refused'); end`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.TravelTo(at(12, 2, 0))
+
+	n, err := From(ctx).Snapshot(ctx)
+
+	if err == nil || !strings.Contains(err.Error(), "poison refused") {
+		t.Fatalf("the error is %v, want the refused insert", err)
+	}
+	if n != 2 {
+		t.Fatalf("recorded %d buckets, want 2", n)
+	}
+	assertBuckets(t, markers(t, ctx), []time.Time{at(11, 50, 0), at(11, 55, 0)})
 }
 
 func TestSnapshotsAreTrimmedToTheNewestBuckets(t *testing.T) {

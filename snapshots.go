@@ -1,7 +1,9 @@
 package queuego
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -39,7 +41,8 @@ func lastSettledBucket(now time.Time) time.Time {
 }
 
 // Snapshot records the statistics of each settled bucket that isn't recorded
-// yet, trims the oldest, and returns how many buckets it recorded.
+// yet, trims the oldest, and returns how many buckets it recorded. A bucket
+// that fails to record doesn't stop the others; the first error is returned.
 func (p *Package) Snapshot(ctx context.Context) (int, error) {
 	now := date.Now(ctx)
 	s := store{}
@@ -48,17 +51,19 @@ func (p *Package) Snapshot(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	recorded := 0
+	var first error
 	for _, b := range buckets {
 		ok, err := s.recordBucket(ctx, b)
 		if err != nil {
-			return recorded, err
+			first = cmp.Or(first, err)
+			continue
 		}
 		if ok {
 			recorded++
 		}
 	}
 
-	return recorded, s.trimSnapshots(ctx, now, p.config.KeepSnapshots)
+	return recorded, cmp.Or(first, s.trimSnapshots(ctx, now, p.config.KeepSnapshots))
 }
 
 // dueBuckets returns the settled buckets, oldest first, that aren't recorded
@@ -91,8 +96,14 @@ func (store) dueBuckets(ctx context.Context, now time.Time, cfg Config) ([]time.
 // recordBucket records the jobs that completed in the bucket, unless the
 // bucket was recorded already.
 func (store) recordBucket(ctx context.Context, bucket time.Time) (bool, error) {
+	ctx = defaultDatabase(ctx)
+	// Summarised outside the transaction so the reads don't hold its lock.
+	rows, err := summarise(ctx, bucket)
+	if err != nil {
+		return false, err
+	}
 	recorded := false
-	err := db.Transaction(defaultDatabase(ctx), func(ctx context.Context) error {
+	err = db.Transaction(ctx, func(ctx context.Context) error {
 		// Of two concurrent runs, only the one whose marker goes in records.
 		inserted, err := db.Table(snapshotsTable).InsertOrIgnore(ctx, db.Values{
 			"bucket": bucket, "kind": kindBucket, "name": "", "throughput": 0, "runtime_ms": nil,
@@ -102,10 +113,6 @@ func (store) recordBucket(ctx context.Context, bucket time.Time) (bool, error) {
 		}
 		recorded = true
 
-		rows, err := summarise(ctx, bucket)
-		if err != nil {
-			return err
-		}
 		for chunk := range slices.Chunk(rows, bulkRows) {
 			if err := db.Table(snapshotsTable).Insert(ctx, chunk...); err != nil {
 				return err
@@ -129,7 +136,6 @@ func summarise(ctx context.Context, bucket time.Time) ([]db.Values, error) {
 		WhereEq("status", string(StatusCompleted)).
 		Where("updated_at", ">=", bucket).
 		WhereLt("updated_at", bucket.Add(bucketSize)).
-		OrderBy("id").
 		Get[struct{ ID, Name, Connection, Queue string }](ctx)
 	if err != nil {
 		return nil, err
@@ -143,13 +149,11 @@ func summarise(ctx context.Context, bucket time.Time) ([]db.Values, error) {
 		for i, j := range chunk {
 			ids[i] = j.ID
 		}
-		attempts, err := attemptsOf(ctx, ids)
+		last, err := lastAttemptDurations(ctx, ids)
 		if err != nil {
 			return nil, err
 		}
-		for _, a := range attempts {
-			durations[a.JobID] = a.Duration.Milliseconds()
-		}
+		maps.Copy(durations, last)
 	}
 
 	type key struct{ kind, name string }
@@ -189,6 +193,38 @@ func summarise(ctx context.Context, bucket time.Time) ([]db.Values, error) {
 	}
 
 	return rows, nil
+}
+
+// lastAttemptDurations returns, by job id, how long each job's last attempt
+// ran: the one that started latest, the higher number breaking a tie.
+func lastAttemptDurations(ctx context.Context, ids []string) (map[string]int64, error) {
+	type attempt struct {
+		JobID      string
+		StartedAt  time.Time
+		Number     int
+		DurationMS int64 `db:"duration_ms"`
+	}
+	attempts, err := db.Table(attemptsTable).
+		Select("job_id", "started_at", "number", "duration_ms").
+		WhereIn("job_id", ids).
+		Get[attempt](ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	last := map[string]attempt{}
+	for _, a := range attempts {
+		l, seen := last[a.JobID]
+		if !seen || a.StartedAt.After(l.StartedAt) || a.StartedAt.Equal(l.StartedAt) && a.Number > l.Number {
+			last[a.JobID] = a
+		}
+	}
+	durations := make(map[string]int64, len(last))
+	for id, a := range last {
+		durations[id] = a.DurationMS
+	}
+
+	return durations, nil
 }
 
 // trimSnapshots deletes the buckets older than the newest keep settled ones.
@@ -336,7 +372,11 @@ func (c snapshotCommand) Run(ctx context.Context, out *console.Console) error {
 	if err != nil {
 		return err
 	}
-	out.Linef("Recorded %d snapshots.", n)
+	if n == 1 {
+		out.Line("Recorded 1 snapshot.")
+	} else {
+		out.Linef("Recorded %d snapshots.", n)
+	}
 
 	return nil
 }
