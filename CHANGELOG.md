@@ -9,10 +9,10 @@ First release of job tracking, the dashboard and statistics.
 - Dashboard tiles: jobs per minute, jobs past hour, failed jobs past 7 days, longest wait, max runtime and max throughput.
 - A Wait column in the queue table showing how long each queue's oldest ready job has waited.
 - A Metrics screen listing jobs and queues with their throughput and average runtime, with a graph of each across the kept five-minute periods.
-- The `queue-go:snapshot` command records each finished five-minute period once in the new `queue_go_snapshots` table. The package schedules it every five minutes.
+- The `queue-go:snapshot` command records each finished five-minute period once in the new `queue_go_snapshots` table. The package schedules it every minute, so a period is recorded about a minute after it ends.
 - The `queue-go:clear-metrics` command deletes every snapshot.
-- The `QUEUE_GO_KEEP_SNAPSHOTS` setting (`Config.KeepSnapshots`, default 24) sets how many snapshots are kept.
-- A new migration, `2026_12_20_000000_create_queue_go_snapshots_table`, adds the snapshots table and replaces an index on `queue_go_jobs`. Run `migrate` after upgrading.
+- The `QUEUE_GO_KEEP_SNAPSHOTS` setting (`Config.KeepSnapshots`, default 24, at most 2016) sets how many snapshots are kept.
+- A new migration, `2026_12_20_000000_create_queue_go_snapshots_table`, adds the snapshots table and replaces an index on `queue_go_jobs`. Run `migrate` after upgrading. It adds two indexes to `queue_go_jobs` and drops one, which briefly blocks writes to that table on PostgreSQL, so on a large table run it while the queue is quiet.
 
 ### Job tracking and the dashboard
 

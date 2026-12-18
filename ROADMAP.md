@@ -65,8 +65,9 @@ Depends on project 1. Design:
 - Metrics screen with throughput and runtime graphs, per job and per
   queue.
 - Five-minute snapshots in `queue_go_snapshots`, recorded by
-  `queue-go:snapshot` (scheduled every five minutes) and kept for
-  `KeepSnapshots` periods (24, about two hours, by default);
+  `queue-go:snapshot` (scheduled every minute, recording each period
+  about a minute after it ends) and kept for `KeepSnapshots` periods
+  (24, about two hours, by default; at most 2016, a week);
   `queue-go:clear-metrics` deletes them.
 - Tried on PostgreSQL in the development application: the migration,
   the snapshots, the tiles and the Metrics screen.
@@ -76,6 +77,15 @@ Depends on project 1. Design:
 - [ ] Verify the statistics queries and the migration on MySQL and
       MariaDB.
 - [ ] Run the test suite, statistics included, against PostgreSQL in CI.
+
+### Known gaps
+
+- A job settled twice in different five-minute periods (a redelivered
+  job on an at-least-once driver) is counted in both, because completing
+  re-stamps the row.
+- A snapshot of a very busy period loads that period's jobs into memory.
+- The lost-failure gap of project 1 (a lost write that marks a job
+  failed, then a retry) also leaves that job in throughput.
 
 ## 3. Tags, batches and alerts
 

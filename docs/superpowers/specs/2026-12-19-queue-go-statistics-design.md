@@ -40,8 +40,8 @@ Everything else here is a call made on the owner's behalf.
   days, Longest wait, Max runtime, Max throughput.
 - A Metrics screen with Jobs and Queues lists, each entry opening
   throughput and runtime charts.
-- A snapshot command the package schedules itself every five minutes,
-  keeping the latest 24 five-minute buckets by default.
+- A snapshot command the package schedules itself every minute, recording
+  each finished five-minute bucket and keeping the latest 24 by default.
 - No change to how jobs are tracked, and no extra write per job.
 
 ## Non-goals
@@ -95,9 +95,9 @@ and the snapshot is a tiny read. Costs: one or two more writes per job
 on the worker path, which project 1's review already flagged as heavy;
 counters and resets must be atomic; counts drift if a write is lost.
 
-**B. Compute each snapshot from the tracked rows (chosen).** Every five
-minutes the snapshot aggregates the jobs that finished since the last
-snapshot, grouped by job name and by queue. No write per job, nothing on
+**B. Compute each snapshot from the tracked rows (chosen).** For each
+finished five-minute period the snapshot aggregates the jobs that finished
+in it, grouped by job name and by queue. No write per job, nothing on
 the worker path, and nothing to drift: the tracked rows are the single
 source. Costs: the snapshot query reads five minutes of rows (indexed),
 and a snapshot that runs later than `KeepCompleted` after the previous
@@ -155,8 +155,10 @@ Recording is idempotent on the bucket: two servers running the scheduler
 at once, or a manual run beside a scheduled one, store each bucket once.
 No shared cache or single-server scheduling is required.
 
-With `KeepCompleted` under about ten minutes no bucket can qualify, so
-there are no graphs. `KeepCompleted`'s validation is not tightened (that
+A bucket is due from 30 seconds after it ends until `KeepCompleted` after
+it starts. With `KeepCompleted` under about seven minutes no scheduled run
+falls in that window, and under ten minutes the window is too short to be
+relied on, so there are no graphs. `KeepCompleted`'s validation is not tightened (that
 would break existing configurations); the Metrics screen and the README
 say that graphs need `KeepCompleted` of at least ten minutes.
 
@@ -170,11 +172,18 @@ cheaply, and make double recording of a bucket impossible.
 
 - `queue-go:snapshot` records the buckets described above, then deletes
   buckets older than the newest `KeepSnapshots` buckets. Scheduled by the
-  package every five minutes. It prints how many buckets it recorded.
+  package every minute, so a bucket is recorded about a minute after it
+  ends; a run with nothing due costs one small query. (A five-minute
+  schedule fired just after each mark, when the newest settled bucket had
+  started a few milliseconds more than ten minutes ago, so with
+  `KeepCompleted` of ten minutes it never recorded anything.) It prints
+  how many buckets it recorded. A bucket that fails to record does not
+  stop the others.
 - `queue-go:clear-metrics` deletes all snapshot data.
 - New setting `KeepSnapshots` (`QUEUE_GO_KEEP_SNAPSHOTS`, default 24, a
-  number of buckets, an integer of at least 1; an invalid value stops the application at
-  startup, as the existing settings do).
+  number of buckets, an integer from 1 to 2016, a week of buckets; an
+  invalid value stops the application at startup, as the existing
+  settings do).
 
 Snapshots depend on the application's scheduler running, as Horizon's
 do. Without it there are no graphs; the tiles that read live rows still
