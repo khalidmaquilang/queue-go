@@ -6,8 +6,10 @@ import (
 	"slices"
 	"time"
 
+	"go.laravel.com/console"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/schedule"
 )
 
 const (
@@ -194,4 +196,50 @@ func (store) trimSnapshots(ctx context.Context, now time.Time, keep int) error {
 	_, err := db.Table(snapshotsTable).Where("bucket", "<=", cutoff).Delete(defaultDatabase(ctx))
 
 	return err
+}
+
+// ClearMetrics deletes every recorded statistic.
+func (p *Package) ClearMetrics(ctx context.Context) error {
+	_, err := db.Table(snapshotsTable).Delete(defaultDatabase(ctx))
+
+	return err
+}
+
+type snapshotCommand struct{ pkg *Package }
+
+func (snapshotCommand) Name() string { return "queue-go:snapshot" }
+func (snapshotCommand) Description() string {
+	return "Record statistics for the five-minute periods that have finished"
+}
+
+func (c snapshotCommand) Run(ctx context.Context, out *console.Console) error {
+	n, err := c.pkg.Snapshot(ctx)
+	if err != nil {
+		return err
+	}
+	out.Linef("Recorded %d snapshots.", n)
+
+	return nil
+}
+
+type clearMetricsCommand struct{ pkg *Package }
+
+func (clearMetricsCommand) Name() string        { return "queue-go:clear-metrics" }
+func (clearMetricsCommand) Description() string { return "Delete every recorded statistic" }
+
+func (c clearMetricsCommand) Run(ctx context.Context, out *console.Console) error {
+	if err := c.pkg.ClearMetrics(ctx); err != nil {
+		return err
+	}
+	out.Line("Cleared the metrics.")
+
+	return nil
+}
+
+func (p *Package) scheduleSnapshot(ctx context.Context, s *schedule.Schedule) {
+	s.Call("queue-go-snapshot", func(ctx context.Context) error {
+		_, err := p.Snapshot(ctx)
+
+		return err
+	}).EveryFiveMinutes()
 }
