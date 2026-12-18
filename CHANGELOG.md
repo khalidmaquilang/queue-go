@@ -4,6 +4,12 @@
 
 First release of job tracking, the dashboard and statistics.
 
+### Alerts
+
+- A queue whose oldest ready job has waited past its threshold raises a `queuego.LongWait`: an event your application can listen for, and a notification by mail, Slack or SMS when `Config.AlertRoutes` is set.
+- The `queue-go:alert` command runs the check. The package schedules it every minute.
+- The `QUEUE_GO_ALERT_WAIT` setting (`Config.AlertWait`, default 60 seconds) is the threshold, `Config.AlertWaits` overrides it for single queues, and `QUEUE_GO_ALERT_EVERY` (`Config.AlertEvery`, default 5 minutes) is the shortest gap between two alerts for one queue.
+
 ### Batches
 
 - A Batches screen listing the application's job batches with progress, failed count, created time and status, and a batch screen with its counts, its jobs, and Retry failed and Cancel buttons (the framework's `RetryBatch` and `CancelBatch`).

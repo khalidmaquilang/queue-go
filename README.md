@@ -49,7 +49,7 @@ go work edit -replace github.com/khalidmaquilang/queue-go@v0.0.0=./path/to/queue
 
 3. Start your server and a worker (`npm run dev` or `laravel dev` starts the server, a worker and Vite; otherwise `laravel serve` and `laravel queue:work`), then open `/queue-go`.
 
-4. Run the scheduler alongside them: `npm run dev` and `laravel dev` do not start it. Use `laravel schedule:work` in development and `laravel schedule:run` every minute in production. The scheduler records the statistics and trims the tracked jobs; without it, run `laravel queue-go:snapshot` and `laravel queue-go:prune` yourself.
+4. Run the scheduler alongside them: `npm run dev` and `laravel dev` do not start it. Use `laravel schedule:work` in development and `laravel schedule:run` every minute in production. The scheduler records the statistics, checks for alerts and trims the tracked jobs; without it, run `laravel queue-go:snapshot`, `laravel queue-go:alert` and `laravel queue-go:prune` yourself.
 
 The dashboard is a single page with five screens:
 
@@ -103,6 +103,49 @@ Graphs need:
 
 The tiles that read the tracked jobs work without either. Statistics add no further work to dispatching or running a job: the tiles read the tracked rows, and the snapshot reads each finished five-minute period's rows once.
 
+### Alerts
+
+Every minute, queue-go compares each queue's wait (the figure in the dashboard's Wait column: how long its oldest ready job has waited) with a threshold, 60 seconds unless you change it. A queue over its threshold raises one alert, and a queue that stays slow raises another every `AlertEvery` (5 minutes by default). There is no notice when the queue recovers.
+
+An alert is a `queuego.LongWait` with the connection, the queue and the wait. It is always dispatched as an event, and it is also sent as a notification when you set `AlertRoutes`:
+
+```go
+queuego.New(func(cfg *queuego.Config) {
+	cfg.AlertRoutes = notification.Routes{
+		"mail":  mail.Addr("ops@example.com", "Operations"),
+		"slack": slack.Route{Channel: "C0123ABCDEF"},
+	}
+	cfg.AlertWaits = map[string]time.Duration{
+		"database:reports": 10 * time.Minute, // slow by design
+		"database:low":     0,                // never alerts
+	}
+})
+```
+
+The routes are the framework's on-demand notification routes: `"mail"`, `"slack"` and `"sms"`. Each channel you name must be set up in your application, and the notification is sent at once, not queued, so a slow queue cannot delay the news that it is slow. To do something else with an alert (other recipients per queue, a pager, a metric), listen for the event:
+
+```go
+laravel.Listen(func(ctx context.Context, alert queuego.LongWait) error {
+	// alert.Connection, alert.Queue, alert.Wait
+	return nil
+})
+```
+
+The check runs in your scheduler; without it, run it yourself every minute. It prints how many alerts it raised:
+
+```shell
+laravel queue-go:alert
+```
+
+A failure (a listener returns an error, or a channel cannot be reached) does not stop the other channels or the other queues' alerts; the command reports it after doing the rest. An alert that reached no one is tried again on the next run: with routes set, that means no channel accepted it, and your listeners then receive the event again.
+
+Things to know:
+
+- Repeats are held back with a key in your application's cache, so set `CACHE_STORE` to `database` or `redis`. The default `memory` store lives in one process: it works under the long-running `laravel schedule:work`, but with `laravel schedule:run` every minute, or `queue-go:alert` from cron, each run starts with an empty cache and a slow queue alerts every minute. Servers that each run the scheduler need a store they share for the same reason.
+- When the cache itself fails, the alert is still raised, so a slow queue can alert every minute until the cache is back.
+- The wait is the tracked one. A job its backend lost still counts as waiting until `queue-go:prune` removes it as stale, so it can raise alerts.
+- Alerts cover wait time only, not failures or throughput.
+
 ### Batches
 
 The **Batches** screen lists the job batches your application dispatches, newest first, 50 a page. Each row shows the batch's name (its ID when it has none), a progress bar with its percentage, how many jobs failed, when it was created and its status: running, finished or cancelled. Click a batch to see its total, pending, processed and failed counts, and its jobs in the same table as the Pending screen. A job's detail page links to its batch.
@@ -124,9 +167,13 @@ The environment sets the package's settings, and the functions you pass to `New`
 | `KeepFailed` | `QUEUE_GO_KEEP_FAILED` (minutes) | 10080 minutes (7 days) | How long failed jobs are kept |
 | `KeepStale` | `QUEUE_GO_KEEP_STALE` (minutes) | 10080 minutes (7 days) | How long jobs that never finished are kept, counted from their last change |
 | `KeepSnapshots` | `QUEUE_GO_KEEP_SNAPSHOTS` (a count) | 24 (about two hours) | How many five-minute snapshots are kept, which is how far back the graphs go; at most 2016 (a week) |
+| `AlertWait` | `QUEUE_GO_ALERT_WAIT` (seconds) | 60 seconds | How long a queue's oldest ready job may wait before the queue alerts |
+| `AlertWaits` | none | nil | Thresholds for single queues, keyed `connection:queue`; zero turns that queue's alerts off |
+| `AlertEvery` | `QUEUE_GO_ALERT_EVERY` (minutes) | 5 minutes | The shortest gap between two alerts for one queue |
+| `AlertRoutes` | none | nil | Who an alert is sent to; nil sends no notification |
 | `Authorize` | none | nil | Decides who may open the dashboard |
 
-`Path` must not be empty or contain whitespace, every `Keep` duration must be more than zero, and `KeepSnapshots` must be from 1 to 2016; otherwise the application fails to start with an error naming the setting.
+`Path` must not be empty or contain whitespace, every `Keep` duration, `AlertWait` and `AlertEvery` must be more than zero, an `AlertWaits` value must not be negative, `AlertRoutes` may only name `mail` (a `mail.Address`), `slack` (a `slack.Route`) and `sms` (a phone number string), and `KeepSnapshots` must be from 1 to 2016; otherwise the application fails to start with an error naming the setting.
 
 The `queue-go:prune` command deletes tracked jobs that are past their retention and prints how many it deleted. The package schedules it hourly, so it runs wherever your scheduler runs. Without the scheduler (`laravel schedule:run` every minute, or `laravel schedule:work`; `npm run dev` does not start it), the tables are never trimmed unless you run the command yourself:
 
@@ -198,7 +245,7 @@ The wrapped driver keeps exactly the optional interfaces of the driver inside it
 - Databases: developed and tested on SQLite and PostgreSQL. MySQL and MariaDB are not yet verified.
 - The tiles split a queue's name into connection and queue at its first colon, so a queue connection whose configured name contains a colon is shown with the wrong connection and queue on the Max runtime and Max throughput tiles.
 - Statistics go back only as far as the kept snapshots (`KeepSnapshots`, two hours by default). There is no longer history.
-- This release has no tags, alerts or worker supervision yet. See the [roadmap](ROADMAP.md).
+- This release has no tags or worker supervision yet. See the [roadmap](ROADMAP.md).
 
 ### Rebuilding the dashboard
 
