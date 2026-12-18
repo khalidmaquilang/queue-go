@@ -24,7 +24,9 @@ type Config struct {
 	// KeepStale is how long jobs that never finished are kept, counted from
 	// their last change. QUEUE_GO_KEEP_STALE sets it, in minutes.
 	KeepStale time.Duration
-	// Authorize decides who may see the dashboard. Nil lets everyone in.
+	// Authorize decides who may see the dashboard. Nil lets everyone in
+	// when the application runs in the local environment, and no one
+	// elsewhere.
 	Authorize func(r *web.Request) bool
 }
 
