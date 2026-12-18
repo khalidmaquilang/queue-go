@@ -1,6 +1,6 @@
 # queue-go
 
-queue-go is a package for [Laravel for Go](https://go.laravel.com) (`go.laravel.com` v0.4.0) that tracks your application's queued jobs from dispatch to finish and serves a dashboard for them. The dashboard lists your queues with their pending, delayed and running counts, the pending and completed jobs, and the failed jobs, which you can retry or delete. Each job has a detail page with its data and a log of its attempts. Jobs on `database` and `redis` queue connections are tracked automatically; other drivers can be tracked with one call.
+queue-go is a package for [Laravel for Go](https://go.laravel.com) (`go.laravel.com` v0.4.0) that tracks your application's queued jobs from dispatch to finish and serves a dashboard for them. The dashboard lists your queues with their pending, delayed and running counts and how long their oldest job has waited, the pending and completed jobs, and the failed jobs, which you can retry or delete. Each job has a detail page with its data and a log of its attempts. Statistics tiles and graphs of throughput and runtime, per job and per queue, show how the queues have been doing. Jobs on `database` and `redis` queue connections are tracked automatically; other drivers can be tracked with one call.
 
 ## Installation
 
@@ -39,22 +39,65 @@ go work edit -replace github.com/khalidmaquilang/queue-go@v0.0.0=./path/to/queue
     }
     ```
 
-2. Run the migrations. The package adds two tables, `queue_go_jobs` and `queue_go_attempts`, on your default database connection:
+2. Run the migrations. The package adds three tables, `queue_go_jobs`, `queue_go_attempts` and `queue_go_snapshots`, on your default database connection:
 
     ```shell
     laravel migrate
     ```
 
-3. Start your server and a worker (`laravel dev`, or `laravel serve` and `laravel queue:work`), then open `/queue-go`.
+    Run `migrate` again after upgrading the package: a release can ship new migrations.
 
-The dashboard is a single page with four screens:
+3. Start your server, a worker and the scheduler (in development `npm run dev` starts all three; otherwise `laravel serve`, `laravel queue:work` and `laravel schedule:work`), then open `/queue-go`.
 
-- **Dashboard**: each queue with its pending, delayed and running counts, and the failed jobs below it.
+The dashboard is a single page with five screens:
+
+- **Dashboard**: the statistics tiles, each queue with its pending, delayed and running counts and its wait, and the failed jobs below it.
+- **Metrics**: throughput and runtime per job and per queue, with a graph of each. See [Statistics](#statistics).
 - **Pending**: jobs that are waiting, delayed or running, with how long they have waited or run.
 - **Completed**: finished jobs, newest first, with their last attempt's outcome and runtime, and their attempts.
 - **Failed**: the jobs in your failed-jobs table, with their error. Retry one, delete one, or retry them all. Failures that Laravel Cloud's managed queues keep in place of that table follow them, read-only. When your application keeps no failed jobs at all (`Discard`), every tracked failure is listed read-only.
 
 Lists show 50 jobs a page and refresh every three seconds. Clicking a job opens its detail page: its fields, its data, and every attempt with its start, duration, outcome and error.
+
+### Statistics
+
+The Dashboard screen opens with six tiles:
+
+| Tile | What it measures |
+| --- | --- |
+| Jobs per minute | Jobs completed in the last 5 minutes, divided by 5 and rounded. |
+| Jobs past hour | Jobs dispatched in the period, whatever their status. The period is the shorter of one hour and `KeepCompleted`, and the label names it. Jobs removed from the queue (for example with `queue:clear`) are not counted, and a job that is retried counts once. |
+| Failed jobs past 7 days | Jobs that failed within `KeepFailed`, which the label names. This is a count of failures in the period, not the length of the Failed screen: a failure you later delete there still counts, and one that is retried successfully no longer does. |
+| Longest wait | The queue whose oldest job that is ready to run has waited longest, and how long. This is a measurement of a job that is waiting now, not an estimate of how long a new job would wait, as Horizon shows. A delayed job whose delay has run out counts as waiting. |
+| Max runtime | The queue with the highest average runtime in the newest snapshot. |
+| Max throughput | The queue that completed the most jobs in the newest snapshot. |
+
+The first four read the tracked jobs on every refresh. The last two read the newest snapshot, and say when it ended once it is more than 15 minutes old.
+
+The queue table's **Wait** column shows the same measurement for each queue: how long its oldest ready job has waited. A queue with nothing waiting shows none, and so does a queue whose driver reports no pending jobs, even when tracked rows say otherwise.
+
+The **Metrics** screen lists each job (**Jobs**) or each queue (**Queues**) that completed jobs within the kept snapshots, with how many completed in the newest snapshot and their average runtime. Click one to see two graphs across the kept snapshots: throughput per five minutes and average runtime. A gap in a graph means that five-minute period was not recorded; a zero means it was recorded and nothing finished. Failed jobs are counted in neither.
+
+The figures come from snapshots: one record of each finished five-minute period (from :00 to :05, :05 to :10, and so on, in UTC) with the completed jobs' count and average runtime per job and per queue. The `queue-go:snapshot` command records each period that ended at least 30 seconds ago and is not recorded yet, then deletes the periods older than the newest `KeepSnapshots`. It prints how many it recorded. The package schedules it every five minutes. Each period is recorded once, so it is safe to run by hand, or on several servers at once:
+
+```shell
+laravel queue-go:snapshot
+```
+
+A period can only be recorded while its completed jobs are still kept, so on its first run, or after the scheduler has been stopped, the command fills in the missed periods that started within `KeepCompleted` (at most `KeepSnapshots` of them) and leaves older ones as gaps.
+
+`queue-go:clear-metrics` deletes every snapshot. The graphs fill again from the next run:
+
+```shell
+laravel queue-go:clear-metrics
+```
+
+Graphs need:
+
+- the application's scheduler running (`laravel schedule:work`, or `laravel schedule:run` every minute), or `queue-go:snapshot` run some other way every five minutes;
+- `QUEUE_GO_KEEP_COMPLETED` of at least 10 minutes. With less, a finished period's jobs are not kept long enough for it to be recorded reliably, and the Metrics screen says graphs need more.
+
+The tiles that read the tracked jobs work without either. Statistics add no work to dispatching or running a job: the tiles read the tracked rows, and the snapshot reads them every five minutes.
 
 ### Configuration
 
@@ -66,9 +109,10 @@ The environment sets the package's settings, and the functions you pass to `New`
 | `KeepCompleted` | `QUEUE_GO_KEEP_COMPLETED` (minutes) | 60 minutes | How long completed jobs are kept |
 | `KeepFailed` | `QUEUE_GO_KEEP_FAILED` (minutes) | 10080 minutes (7 days) | How long failed jobs are kept |
 | `KeepStale` | `QUEUE_GO_KEEP_STALE` (minutes) | 10080 minutes (7 days) | How long jobs that never finished are kept, counted from their last change |
+| `KeepSnapshots` | `QUEUE_GO_KEEP_SNAPSHOTS` (a count) | 24 (about two hours) | How many five-minute snapshots are kept, which is how far back the graphs go |
 | `Authorize` | none | nil | Decides who may open the dashboard |
 
-`Path` must not be empty or contain whitespace, and every `Keep` duration must be more than zero; otherwise the application fails to start with an error naming the setting.
+`Path` must not be empty or contain whitespace, every `Keep` duration must be more than zero, and `KeepSnapshots` must be at least 1; otherwise the application fails to start with an error naming the setting.
 
 The `queue-go:prune` command deletes tracked jobs that are past their retention and prints how many it deleted. The package schedules it hourly, so it runs wherever your scheduler runs. Without the scheduler (`laravel schedule:run` every minute, or `laravel schedule:work`), the tables are never trimmed unless you run the command yourself:
 
@@ -125,6 +169,7 @@ The wrapped driver keeps exactly the optional interfaces of the driver inside it
 
 - Every write goes to your default database. A job that succeeds on its first attempt adds five small writes: its push, its reservation, its settlement, its attempt and its completion. Each retry adds three more.
 - On `redis` and SQS queues, which otherwise need no SQL, those writes add database work to every dispatch and every job a worker runs.
+- Statistics add no writes to dispatching or running a job. The tiles run a few counting queries on each dashboard refresh, and `queue-go:snapshot` reads the jobs completed in each five-minute period once and writes one row per job name and per queue in it.
 - `queue_go_jobs` keeps a plaintext copy of each job's data for as long as the retention settings keep the job, and anyone `Authorize` lets in can read it on the job's detail page.
 
 ### Known limits
@@ -137,7 +182,9 @@ The wrapped driver keeps exactly the optional interfaces of the driver inside it
 - Deleting a failed job (from the dashboard, `queue:forget` or `queue:flush`) removes it from your failed-jobs table and from the Failed screen. Its tracked record stays until it is pruned, reachable only by its detail URL (`#/jobs/<id>`).
 - The JSON API under `/<path>/api` serves the dashboard. It is internal and may change in any release.
 - Databases: developed and tested on SQLite and PostgreSQL. MySQL and MariaDB are not yet verified.
-- This release has no statistics, tags, batch screen or worker supervision yet. See the [roadmap](ROADMAP.md).
+- The tiles split a queue's name into connection and queue at its first colon, so a queue connection whose configured name contains a colon is shown with the wrong connection and queue on the Max runtime and Max throughput tiles.
+- Statistics go back only as far as the kept snapshots (`KeepSnapshots`, two hours by default). There is no longer history.
+- This release has no tags, batch screen or worker supervision yet. See the [roadmap](ROADMAP.md).
 
 ### Rebuilding the dashboard
 
