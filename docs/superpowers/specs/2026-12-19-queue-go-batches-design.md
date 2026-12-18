@@ -71,7 +71,7 @@ All under the existing prefix and access check.
 
 | Route | Returns |
 | --- | --- |
-| `GET /api/batches?page=` | a page of batches, and `reason` when batches are not stored |
+| `GET /api/batches?page=` | a page of batches |
 | `GET /api/batches/{id}?page=` | the batch and a page of its jobs (the existing listed-job shape) |
 | `POST /api/batches/{id}/retry` | `{retried: n}` |
 | `POST /api/batches/{id}/cancel` | no content |
@@ -86,9 +86,10 @@ All under the existing prefix and access check.
   lists the tracked jobs, with both buttons disabled.
 - `GET /api/batches/{id}` is 404 only when the framework has no such
   batch and no tracked job carries the ID.
-- With no batch store configured, the list is empty with the reason
-  "This application does not store batches.", and retry and cancel
-  answer 409 with it, as the Failed screen does for failed jobs.
+- There is no "batches are not stored" case: the framework always
+  configures a batch store when the application has a database, and
+  queue-go needs one.
+- Cancelling a batch that is finished or already cancelled is a 409.
 - A framework refusal (retrying a cancelled batch, failed jobs not kept)
   is a 409 carrying the framework's message.
 
