@@ -37,6 +37,7 @@ func (a access) Handle(r *web.Request, next web.Next) *web.Response {
 
 func (p *Package) routes(route *routing.Router) {
 	g := route.Prefix("/" + p.config.Path).Middleware(access{pkg: p})
+	g.Get("/", p.dashboard).Name("queue-go.dashboard")
 	g.Get("/api/queues", p.queues).Name("queue-go.queues")
 	g.Get("/api/jobs", p.jobs).Name("queue-go.jobs")
 	g.Get("/api/jobs/{id}", p.job).Name("queue-go.jobs.show")
@@ -44,6 +45,10 @@ func (p *Package) routes(route *routing.Router) {
 	g.Post("/api/failed/retry", p.retryAll).Name("queue-go.failed.retry-all")
 	g.Post("/api/failed/{id}/retry", p.retry).Name("queue-go.failed.retry")
 	g.Delete("/api/failed/{id}", p.forget).Name("queue-go.failed.forget")
+}
+
+func (p *Package) dashboard(r *web.Request) *web.Response {
+	return web.View("queue-go::app", map[string]string{"Base": "/" + p.config.Path})
 }
 
 type jobJSON struct {

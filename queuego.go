@@ -4,6 +4,8 @@ package queuego
 
 import (
 	"context"
+	"embed"
+	"io/fs"
 	"slices"
 
 	laravel "go.laravel.com"
@@ -13,6 +15,14 @@ import (
 
 	"github.com/khalidmaquilang/queue-go/migrations"
 )
+
+//go:embed views
+var views embed.FS
+
+// The dashboard's built frontend; frontend/ holds its source.
+//
+//go:embed dist
+var dist embed.FS
 
 // Package is the queue-go package. Install it with laravel.Options.Packages.
 type Package struct {
@@ -69,6 +79,16 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	}
 
 	slices.Sort(p.connections)
+	viewFiles, err := fs.Sub(views, "views")
+	if err != nil {
+		return err
+	}
+	app.Views("queue-go", viewFiles)
+	assetFiles, err := fs.Sub(dist, "dist")
+	if err != nil {
+		return err
+	}
+	app.Assets("queue-go", assetFiles)
 	app.Web(func(route *routing.Router, _ *config.Config) { p.routes(route) })
 
 	return nil
