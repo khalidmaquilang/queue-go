@@ -8,6 +8,53 @@ export interface Queue {
 	pending: number;
 	delayed: number;
 	running: number;
+	wait_seconds: number | null;
+}
+
+export interface QueueLeader {
+	connection: string;
+	queue: string;
+}
+
+export interface Stats {
+	jobs_per_minute: number;
+	recent_jobs: number;
+	recent_period_minutes: number;
+	failed_jobs: number;
+	failed_period_minutes: number;
+	snapshot_at: string | null;
+	snapshot_is_old: boolean;
+	max_runtime: (QueueLeader & { runtime_ms: number }) | null;
+	max_throughput: (QueueLeader & { throughput: number }) | null;
+}
+
+export type MetricKind = 'jobs' | 'queues';
+
+export interface MetricEntry {
+	name: string;
+	throughput: number;
+	runtime_ms: number | null;
+}
+
+export interface MetricsList {
+	kind: MetricKind;
+	snapshot_at: string | null;
+	graphs_available: boolean;
+	entries: MetricEntry[];
+}
+
+export interface MetricPoint {
+	bucket: string;
+	recorded: boolean;
+	throughput: number;
+	runtime_ms: number | null;
+}
+
+export interface MetricSeries {
+	kind: MetricKind;
+	name: string;
+	bucket_minutes: number;
+	points: MetricPoint[];
 }
 
 export interface Job {
@@ -121,6 +168,18 @@ async function request<T>(method: string, path: string): Promise<T> {
 
 export function getQueues(): Promise<{ queues: Queue[] }> {
 	return request('GET', 'queues');
+}
+
+export function getStats(): Promise<Stats> {
+	return request('GET', 'stats');
+}
+
+export function getMetrics(kind: MetricKind): Promise<MetricsList> {
+	return request('GET', `metrics?kind=${kind}`);
+}
+
+export function getMetricSeries(kind: MetricKind, name: string): Promise<MetricSeries> {
+	return request('GET', `metrics/series?kind=${kind}&name=${encodeURIComponent(name)}`);
 }
 
 export function getJobs(status: 'pending' | 'completed', page: number): Promise<Page<ListedJob>> {
