@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/queue"
 	"go.laravel.com/queuetest"
 
@@ -81,5 +82,28 @@ func TestAnUnconfiguredRedisConnectionIsLeftAlone(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), "config.Redis.Connections") {
 		t.Fatalf("laravel.New returned %v, want the framework's error naming config.Redis.Connections", err)
+	}
+}
+
+type countingDriver struct {
+	plainDriver
+	pushes *int
+}
+
+func (d countingDriver) Push(context.Context, string, []byte, time.Duration) error {
+	*d.pushes++
+
+	return nil
+}
+
+func TestTrackPassesThroughInAnApplicationWithoutThePackage(t *testing.T) {
+	client := laraveltest.New(t, laravel.Options{})
+	var pushes int
+
+	if err := queuego.Track("x", countingDriver{pushes: &pushes}).Push(client.Context(), "default", []byte(`{"id":"a"}`), 0); err != nil {
+		t.Fatal(err)
+	}
+	if pushes != 1 {
+		t.Fatalf("the driver saw %d pushes, want 1", pushes)
 	}
 }

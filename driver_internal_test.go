@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"slices"
@@ -500,4 +501,34 @@ func TestAHangingRecorderIsCutOff(t *testing.T) {
 	if n := strings.Count(logs.String(), "error=\"context deadline exceeded\""); n != 3 {
 		t.Errorf("the logs report %d writes that ran out of time, want 3:\n%s", n, logs)
 	}
+}
+
+func TestWrapGivesExactlyTheInnerDriversOptionalInterfaces(t *testing.T) {
+	for _, bulk := range []bool{false, true} {
+		for _, sizes := range []bool{false, true} {
+			for _, closes := range []bool{false, true} {
+				t.Run(fmt.Sprintf("bulk %t, sizes %t, closer %t", bulk, sizes, closes), func(t *testing.T) {
+					var closer io.Closer
+					if closes {
+						closer = io.NopCloser(nil)
+					}
+					wrapped := wrap(&tracked{}, bulk, sizes, closer)
+					_, isBulk := wrapped.(queue.BulkPusher)
+					_, isSizer := wrapped.(queue.Sizer)
+					_, isCloser := wrapped.(io.Closer)
+					if isBulk != bulk || isSizer != sizes || isCloser != closes {
+						t.Fatalf("the wrapper is a BulkPusher %t, Sizer %t, io.Closer %t", isBulk, isSizer, isCloser)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestThePruneIsScheduledHourly(t *testing.T) {
+	client := newStoreClient(t)
+
+	client.Command("schedule:list").AssertSuccessful().
+		AssertOutputContains("queue-go-prune").
+		AssertOutputContains("0 * * * *")
 }

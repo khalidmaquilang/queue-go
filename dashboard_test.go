@@ -15,6 +15,7 @@ func TestTheDashboardShellLoads(t *testing.T) {
 		AssertSee(`id="queue-go"`).
 		AssertSee(`data-base="/queue-go"`).
 		AssertSee(`data-csrf="`).
+		AssertDontSee(`data-csrf=""`).
 		AssertSee("/vendor/queue-go/app.js").
 		AssertSee("/vendor/queue-go/style.css")
 }
