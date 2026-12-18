@@ -1,0 +1,298 @@
+package queuego
+
+import (
+	"cmp"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strconv"
+	"time"
+
+	"go.laravel.com/config"
+	"go.laravel.com/queue"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+)
+
+const noFailedStore = "This application does not store failed jobs."
+
+// access lets a request through when Authorize says so, or, with no Authorize,
+// when the application runs locally.
+type access struct{ pkg *Package }
+
+func (a access) Handle(r *web.Request, next web.Next) *web.Response {
+	if authorize := a.pkg.config.Authorize; authorize != nil {
+		if !authorize(r) {
+			return web.Abort(http.StatusForbidden)
+		}
+	} else if config.From(r).App.Env != config.Local {
+		return web.Abort(http.StatusForbidden)
+	}
+
+	return next(r)
+}
+
+func (p *Package) routes(route *routing.Router) {
+	g := route.Prefix("/" + p.config.Path).Middleware(access{pkg: p})
+	g.Get("/api/queues", p.queues).Name("queue-go.queues")
+	g.Get("/api/jobs", p.jobs).Name("queue-go.jobs")
+	g.Get("/api/jobs/{id}", p.job).Name("queue-go.jobs.show")
+	g.Get("/api/failed", p.failed).Name("queue-go.failed")
+	g.Post("/api/failed/retry", p.retryAll).Name("queue-go.failed.retry-all")
+	g.Post("/api/failed/{id}/retry", p.retry).Name("queue-go.failed.retry")
+	g.Delete("/api/failed/{id}", p.forget).Name("queue-go.failed.forget")
+}
+
+type jobJSON struct {
+	ID           string     `json:"id"`
+	Name         string     `json:"name"`
+	Connection   string     `json:"connection"`
+	Queue        string     `json:"queue"`
+	Status       Status     `json:"status"`
+	BatchID      string     `json:"batch_id"`
+	DispatchedAt time.Time  `json:"dispatched_at"`
+	AvailableAt  *time.Time `json:"available_at"`
+	ReservedAt   *time.Time `json:"reserved_at"`
+	FinishedAt   *time.Time `json:"finished_at"`
+	Attempts     int        `json:"attempts"`
+	Error        string     `json:"error"`
+}
+
+func newJobJSON(j Job) jobJSON {
+	return jobJSON{
+		ID: j.ID, Name: j.Name, Connection: j.Connection, Queue: j.Queue, Status: j.Status, BatchID: j.BatchID,
+		DispatchedAt: j.DispatchedAt, AvailableAt: j.AvailableAt, ReservedAt: j.ReservedAt, FinishedAt: j.FinishedAt,
+		Attempts: j.Attempts, Error: j.Error,
+	}
+}
+
+type pageJSON[T any] struct {
+	Data    []T `json:"data"`
+	Page    int `json:"page"`
+	PerPage int `json:"per_page"`
+	Total   int `json:"total"`
+}
+
+// pageOf reads the page number, which is 1 unless the query has a positive one.
+func pageOf(r *web.Request) int {
+	page, err := strconv.Atoi(r.URL.Query().Get("page"))
+	if err != nil || page < 1 {
+		return 1
+	}
+
+	// Far enough to be empty, and no risk of overflowing the offset.
+	return min(page, 1<<24)
+}
+
+type queueJSON struct {
+	Connection string `json:"connection"`
+	Queue      string `json:"queue"`
+	Pending    int64  `json:"pending"`
+	Delayed    int64  `json:"delayed"`
+	Running    int64  `json:"running"`
+}
+
+func (p *Package) queues(r *web.Request) *web.Response {
+	counts, err := store{}.queueCounts(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	q := queue.From(r)
+	for _, name := range p.connections {
+		def, _ := q.QueueOf(name)
+		if !slices.ContainsFunc(counts, func(c queueCount) bool { return c.Connection == name && c.Queue == def }) {
+			counts = append(counts, queueCount{Connection: name, Queue: def})
+		}
+	}
+	slices.SortFunc(counts, func(a, b queueCount) int {
+		return cmp.Or(cmp.Compare(a.Connection, b.Connection), cmp.Compare(a.Queue, b.Queue))
+	})
+
+	queues := make([]queueJSON, len(counts))
+	for i, c := range counts {
+		queues[i] = queueJSON{Connection: c.Connection, Queue: c.Queue, Pending: c.Pending, Delayed: c.Delayed, Running: c.Running}
+		// The driver knows its queue better than the table does. When it can't
+		// say, the table's counts stand.
+		if sizes, ok, err := q.Sizes(r, c.Connection, c.Queue); err == nil && ok {
+			queues[i].Pending, queues[i].Delayed, queues[i].Running = sizes.Pending, sizes.Delayed, sizes.Reserved
+		}
+	}
+
+	return web.JSON(map[string]any{"queues": queues})
+}
+
+func (p *Package) jobs(r *web.Request) *web.Response {
+	statuses := []Status{StatusPending, StatusDelayed, StatusRunning}
+	if r.URL.Query().Get("status") == string(StatusCompleted) {
+		statuses = []Status{StatusCompleted}
+	}
+	page := pageOf(r)
+
+	jobs, total, err := store{}.listJobs(r, statuses, page)
+	if err != nil {
+		return web.Fail(err)
+	}
+	data := make([]jobJSON, len(jobs))
+	for i, j := range jobs {
+		data[i] = newJobJSON(j)
+	}
+
+	return web.JSON(pageJSON[jobJSON]{Data: data, Page: page, PerPage: perPage, Total: int(total)})
+}
+
+type attemptJSON struct {
+	Number     int       `json:"number"`
+	StartedAt  time.Time `json:"started_at"`
+	DurationMS int64     `json:"duration_ms"`
+	Outcome    string    `json:"outcome"`
+	Error      string    `json:"error"`
+}
+
+func (p *Package) job(r *web.Request) *web.Response {
+	job, attempts, found, err := p.Job(r, r.PathValue("id"))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !found {
+		return web.Abort(http.StatusNotFound)
+	}
+	log := make([]attemptJSON, len(attempts))
+	for i, a := range attempts {
+		log[i] = attemptJSON{Number: a.Number, StartedAt: a.StartedAt, DurationMS: a.Duration.Milliseconds(), Outcome: a.Outcome, Error: a.Error}
+	}
+	data := json.RawMessage(job.Data)
+	if len(data) == 0 {
+		data = json.RawMessage("null")
+	}
+
+	return web.JSON(struct {
+		jobJSON
+		Data       json.RawMessage `json:"data"`
+		AttemptLog []attemptJSON   `json:"attempt_log"`
+	}{newJobJSON(job), data, log})
+}
+
+type failedJSON struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Connection string     `json:"connection"`
+	Queue      string     `json:"queue"`
+	Error      string     `json:"error"`
+	FailedAt   *time.Time `json:"failed_at"`
+	Attempts   int        `json:"attempts"`
+}
+
+type failedPageJSON struct {
+	pageJSON[failedJSON]
+	Retryable bool   `json:"retryable"`
+	Reason    string `json:"reason"`
+}
+
+func (p *Package) failed(r *web.Request) *web.Response {
+	page := pageOf(r)
+	store := store{}
+	body := failedPageJSON{pageJSON: pageJSON[failedJSON]{Data: []failedJSON{}, Page: page, PerPage: perPage}}
+
+	failed := queue.From(r).Failed()
+	if failed == nil {
+		body.Reason = noFailedStore
+		jobs, total, err := store.listJobs(r, []Status{StatusFailed}, page)
+		if err != nil {
+			return web.Fail(err)
+		}
+		for _, j := range jobs {
+			body.Data = append(body.Data, failedJSON{
+				ID: j.ID, Name: j.Name, Connection: j.Connection, Queue: j.Queue, Error: j.Error, FailedAt: j.FinishedAt, Attempts: j.Attempts,
+			})
+		}
+		body.Total = int(total)
+
+		return web.JSON(body)
+	}
+
+	all, err := failed.All(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	body.Retryable = true
+	body.Total = len(all)
+	start := min((page-1)*perPage, len(all))
+	shown := all[start:min(start+perPage, len(all))]
+	ids := make([]string, len(shown))
+	for i, f := range shown {
+		ids[i] = string(f.ID)
+	}
+	tracked, err := store.jobsByID(r, ids)
+	if err != nil {
+		return web.Fail(err)
+	}
+	for _, f := range shown {
+		t := tracked[string(f.ID)]
+		at := f.FailedAt
+		body.Data = append(body.Data, failedJSON{
+			ID: string(f.ID), Name: cmp.Or(t.Name, f.Name()), Connection: f.Connection, Queue: f.Queue, Error: f.Error, FailedAt: &at, Attempts: t.Attempts,
+		})
+	}
+
+	return web.JSON(body)
+}
+
+func conflict(message string) *web.Response {
+	return web.JSON(map[string]string{"message": message}).WithStatus(http.StatusConflict)
+}
+
+func (p *Package) retry(r *web.Request) *web.Response {
+	failed := queue.From(r).Failed()
+	if failed == nil {
+		return conflict(noFailedStore)
+	}
+	job, found, err := failed.Find(r, queue.JobID(r.PathValue("id")))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !found {
+		return web.Abort(http.StatusNotFound)
+	}
+	if err := queue.Retry(r, job); err != nil {
+		return conflict(err.Error())
+	}
+
+	return web.NoContent()
+}
+
+func (p *Package) forget(r *web.Request) *web.Response {
+	failed := queue.From(r).Failed()
+	if failed == nil {
+		return conflict(noFailedStore)
+	}
+	forgotten, err := failed.Forget(r, queue.JobID(r.PathValue("id")))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !forgotten {
+		return web.Abort(http.StatusNotFound)
+	}
+
+	return web.NoContent()
+}
+
+func (p *Package) retryAll(r *web.Request) *web.Response {
+	failed := queue.From(r).Failed()
+	if failed == nil {
+		return conflict(noFailedStore)
+	}
+	all, err := failed.All(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	var retried, refused int
+	for _, job := range all {
+		if err := queue.Retry(r, job); err != nil {
+			refused++
+		} else {
+			retried++
+		}
+	}
+
+	return web.JSON(map[string]int{"retried": retried, "failed": refused})
+}

@@ -276,3 +276,86 @@ func fail(ctx context.Context, id, message string) error {
 
 	return err
 }
+
+const perPage = 50
+
+// listJobs returns one page of the jobs with any of the statuses and how many
+// such jobs there are. Finished jobs come newest finish first, the others
+// newest dispatch first.
+func (store) listJobs(ctx context.Context, statuses []Status, page int) ([]Job, int64, error) {
+	ctx = db.Outside(ctx)
+	names := make([]string, len(statuses))
+	for i, s := range statuses {
+		names[i] = string(s)
+	}
+	q := db.Table(jobsTable).WhereIn("status", names)
+
+	total, err := q.Count(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	order := "dispatched_at"
+	if len(statuses) > 0 && (statuses[0] == StatusCompleted || statuses[0] == StatusFailed) {
+		order = "finished_at"
+	}
+	jobs, err := q.OrderByDesc(order).OrderByDesc("id").ForPage(page, perPage).Get[Job](ctx)
+
+	return jobs, int64(total), err
+}
+
+// jobsByID returns the tracked jobs with the ids, keyed by id.
+func (store) jobsByID(ctx context.Context, ids []string) (map[string]Job, error) {
+	jobs, err := db.Table(jobsTable).WhereIn("id", ids).Get[Job](db.Outside(ctx))
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]Job, len(jobs))
+	for _, j := range jobs {
+		byID[j.ID] = j
+	}
+
+	return byID, nil
+}
+
+// queueCount is how many unfinished jobs a queue holds.
+type queueCount struct {
+	Connection, Queue string
+	Pending, Delayed  int64
+	Running           int64
+}
+
+// queueCounts counts the tracked jobs that haven't finished, per connection
+// and queue.
+func (store) queueCounts(ctx context.Context) ([]queueCount, error) {
+	rows, err := db.Table(jobsTable).
+		Select("connection", "queue", "status").
+		SelectRaw("count(*) as total").
+		WhereIn("status", []string{string(StatusPending), string(StatusDelayed), string(StatusRunning)}).
+		GroupBy("connection", "queue", "status").
+		OrderBy("connection").OrderBy("queue").
+		Get[struct {
+		Connection, Queue, Status string
+		Total                     int64
+	}](db.Outside(ctx))
+	if err != nil {
+		return nil, err
+	}
+
+	var counts []queueCount
+	for _, r := range rows {
+		if n := len(counts); n == 0 || counts[n-1].Connection != r.Connection || counts[n-1].Queue != r.Queue {
+			counts = append(counts, queueCount{Connection: r.Connection, Queue: r.Queue})
+		}
+		c := &counts[len(counts)-1]
+		switch Status(r.Status) {
+		case StatusPending:
+			c.Pending = r.Total
+		case StatusDelayed:
+			c.Delayed = r.Total
+		case StatusRunning:
+			c.Running = r.Total
+		}
+	}
+
+	return counts, nil
+}

@@ -4,9 +4,12 @@ package queuego
 
 import (
 	"context"
+	"slices"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/queue"
+	"go.laravel.com/routing"
 
 	"github.com/khalidmaquilang/queue-go/migrations"
 )
@@ -16,6 +19,8 @@ type Package struct {
 	configure []func(cfg *Config)
 	config    Config
 	rec       recorder
+	// connections are the queue connections the package tracks.
+	connections []string
 }
 
 // New returns the package, applying each configure function in order.
@@ -39,6 +44,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		p.rec = store{}
 	}
 	appCfg := app.Config()
+	p.connections = nil
 	for name, c := range appCfg.Queue.Connections {
 		var inner func(ctx context.Context) (queue.Driver, error)
 		switch c.Driver {
@@ -55,11 +61,15 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		default:
 			continue
 		}
+		p.connections = append(p.connections, name)
 		t := &tracked{connection: name, inner: inner, rec: func(context.Context) recorder { return p.recorder() }}
 		// Both framework drivers push in bulk and report sizes, and neither
 		// is closed by the queue.
 		app.QueueConnection(name, queue.Connection{Driver: wrap(t, true, true, nil), Queue: c.Queue})
 	}
+
+	slices.Sort(p.connections)
+	app.Web(func(route *routing.Router, _ *config.Config) { p.routes(route) })
 
 	return nil
 }
