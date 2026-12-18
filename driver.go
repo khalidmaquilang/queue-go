@@ -2,7 +2,8 @@ package queuego
 
 import (
 	"context"
-	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"time"
 
@@ -33,11 +34,94 @@ func (noRecorder) recordSettled(context.Context, []byte) error { return nil }
 
 func (noRecorder) recordClear(context.Context, string, string) error { return nil }
 
-// tracked wraps the driver that inner returns, built on first use.
+// Track wraps driver so the jobs on the queue connection name are tracked.
+// The returned driver is a [queue.BulkPusher], a [queue.Sizer] and an
+// [io.Closer] exactly when driver is. Jobs are recorded by the Package that
+// the context's application installed; without one the driver only passes
+// each call through.
+func Track(name string, driver queue.Driver) queue.Driver {
+	t := &tracked{
+		connection: name,
+		inner:      func(context.Context) (queue.Driver, error) { return driver, nil },
+		rec:        installedRecorder,
+	}
+	_, bulk := driver.(queue.BulkPusher)
+	_, sizes := driver.(queue.Sizer)
+	closer, _ := driver.(io.Closer)
+
+	return wrap(t, bulk, sizes, closer)
+}
+
+// installedRecorder recovers because From panics for a context without the
+// package, such as the one queuetest.TestDriver passes.
+func installedRecorder(ctx context.Context) (rec recorder) {
+	defer func() {
+		if recover() != nil {
+			rec = noRecorder{}
+		}
+	}()
+
+	return From(ctx).recorder()
+}
+
+// wrap gives t the optional driver interfaces that its inner driver has, one
+// concrete type per combination, so the worker and queue.Queue see exactly
+// the capabilities of the driver underneath. A nil closer means none.
+func wrap(t *tracked, bulk, sizes bool, closer io.Closer) queue.Driver {
+	b, s := bulkPusher{t}, sizer{t}
+	closes := closer != nil
+	switch {
+	case bulk && sizes && closes:
+		return struct {
+			*tracked
+			bulkPusher
+			sizer
+			io.Closer
+		}{t, b, s, closer}
+	case bulk && sizes:
+		return struct {
+			*tracked
+			bulkPusher
+			sizer
+		}{t, b, s}
+	case bulk && closes:
+		return struct {
+			*tracked
+			bulkPusher
+			io.Closer
+		}{t, b, closer}
+	case sizes && closes:
+		return struct {
+			*tracked
+			sizer
+			io.Closer
+		}{t, s, closer}
+	case bulk:
+		return struct {
+			*tracked
+			bulkPusher
+		}{t, b}
+	case sizes:
+		return struct {
+			*tracked
+			sizer
+		}{t, s}
+	case closes:
+		return struct {
+			*tracked
+			io.Closer
+		}{t, closer}
+	default:
+		return t
+	}
+}
+
+// tracked wraps the driver that inner returns. It has only the methods of
+// queue.Driver; wrap adds the optional ones.
 type tracked struct {
 	connection string
 	inner      func(ctx context.Context) (queue.Driver, error)
-	rec        func() recorder
+	rec        func(ctx context.Context) recorder
 }
 
 func (t *tracked) Push(ctx context.Context, queue string, payload []byte, delay time.Duration) error {
@@ -48,32 +132,9 @@ func (t *tracked) Push(ctx context.Context, queue string, payload []byte, delay 
 	if err := inner.Push(ctx, queue, payload, delay); err != nil {
 		return err
 	}
-	logFailure(ctx, "push", t.rec().recordPush(ctx, t.connection, queue, payload, delay))
-
-	return nil
-}
-
-func (t *tracked) PushBulk(ctx context.Context, name string, payloads [][]byte) error {
-	inner, err := t.inner(ctx)
-	if err != nil {
-		return err
-	}
-	bulk, ok := inner.(queue.BulkPusher)
-	if !ok {
-		for _, payload := range payloads {
-			if err := t.Push(ctx, name, payload, 0); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	}
-	if err := bulk.PushBulk(ctx, name, payloads); err != nil {
-		return err
-	}
-	for _, payload := range payloads {
-		logFailure(ctx, "push", t.rec().recordPush(ctx, t.connection, name, payload, 0))
-	}
+	t.record(ctx, "push", func(r recorder) error {
+		return r.recordPush(ctx, t.connection, queue, payload, delay)
+	})
 
 	return nil
 }
@@ -87,9 +148,16 @@ func (t *tracked) Reserve(ctx context.Context, queues []string) (queue.Reserved,
 	if job == nil || err != nil {
 		return job, err
 	}
-	logFailure(ctx, "reservation", t.rec().recordReserve(ctx, t.connection, job.Queue(), job.Payload(), job.Attempts()))
+	t.record(ctx, "reservation", func(r recorder) error {
+		return r.recordReserve(ctx, t.connection, job.Queue(), job.Payload(), job.Attempts())
+	})
 
-	return &trackedJob{Reserved: job, rec: t.rec}, nil
+	tj := &trackedJob{Reserved: job, t: t}
+	if failer, ok := job.(queue.Failer); ok {
+		return &failingJob{trackedJob: tj, failer: failer}, nil
+	}
+
+	return tj, nil
 }
 
 func (t *tracked) Clear(ctx context.Context, queue string) (int64, error) {
@@ -101,34 +169,70 @@ func (t *tracked) Clear(ctx context.Context, queue string) (int64, error) {
 	if err != nil {
 		return cleared, err
 	}
-	logFailure(ctx, "clear", t.rec().recordClear(ctx, t.connection, queue))
+	t.record(ctx, "clear", func(r recorder) error {
+		return r.recordClear(ctx, t.connection, queue)
+	})
 
 	return cleared, nil
 }
 
-func (t *tracked) Sizes(ctx context.Context, name string) (queue.Sizes, error) {
-	inner, err := t.inner(ctx)
+// record hands the recorder one event. Tracking must never break the queue,
+// so a recorder that fails or panics is only logged.
+func (t *tracked) record(ctx context.Context, what string, call func(r recorder) error) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.ErrorContext(ctx, "queuego couldn't record a job's "+what, "error", fmt.Errorf("panic: %v", r))
+		}
+	}()
+	if err := call(t.rec(ctx)); err != nil {
+		slog.ErrorContext(ctx, "queuego couldn't record a job's "+what, "error", err)
+	}
+}
+
+// bulkPusher is used only when the inner driver is a queue.BulkPusher.
+type bulkPusher struct{ t *tracked }
+
+func (b bulkPusher) PushBulk(ctx context.Context, name string, payloads [][]byte) error {
+	inner, err := b.t.inner(ctx)
+	if err != nil {
+		return err
+	}
+	if err := inner.(queue.BulkPusher).PushBulk(ctx, name, payloads); err != nil {
+		return err
+	}
+	for _, payload := range payloads {
+		b.t.record(ctx, "push", func(r recorder) error {
+			return r.recordPush(ctx, b.t.connection, name, payload, 0)
+		})
+	}
+
+	return nil
+}
+
+// sizer is used only when the inner driver is a queue.Sizer.
+type sizer struct{ t *tracked }
+
+func (s sizer) Sizes(ctx context.Context, name string) (queue.Sizes, error) {
+	inner, err := s.t.inner(ctx)
 	if err != nil {
 		return queue.Sizes{}, err
 	}
-	sizer, ok := inner.(queue.Sizer)
-	if !ok {
-		return queue.Sizes{}, errors.New("queuego: the wrapped queue driver doesn't report sizes")
-	}
 
-	return sizer.Sizes(ctx, name)
+	return inner.(queue.Sizer).Sizes(ctx, name)
 }
 
 // trackedJob is a reserved job that tells the recorder how it was settled.
 type trackedJob struct {
 	queue.Reserved
-	rec func() recorder
+	t *tracked
 }
 
 func (j *trackedJob) Release(ctx context.Context, delay time.Duration) (bool, error) {
 	held, err := j.Reserved.Release(ctx, delay)
 	if held && err == nil {
-		logFailure(ctx, "release", j.rec().recordRelease(ctx, j.Payload(), delay))
+		j.t.record(ctx, "release", func(r recorder) error {
+			return r.recordRelease(ctx, j.Payload(), delay)
+		})
 	}
 
 	return held, err
@@ -137,14 +241,29 @@ func (j *trackedJob) Release(ctx context.Context, delay time.Duration) (bool, er
 func (j *trackedJob) Delete(ctx context.Context) (bool, error) {
 	held, err := j.Reserved.Delete(ctx)
 	if held && err == nil {
-		logFailure(ctx, "settlement", j.rec().recordSettled(ctx, j.Payload()))
+		j.settled(ctx)
 	}
 
 	return held, err
 }
 
-func logFailure(ctx context.Context, what string, err error) {
-	if err != nil {
-		slog.WarnContext(ctx, "queuego couldn't record a job's "+what, "error", err)
+func (j *trackedJob) settled(ctx context.Context) {
+	j.t.record(ctx, "settlement", func(r recorder) error {
+		return r.recordSettled(ctx, j.Payload())
+	})
+}
+
+// failingJob is a trackedJob whose inner job is a queue.Failer.
+type failingJob struct {
+	*trackedJob
+	failer queue.Failer
+}
+
+func (j *failingJob) Fail(ctx context.Context, err error) (bool, error) {
+	held, failErr := j.failer.Fail(ctx, err)
+	if held && failErr == nil {
+		j.settled(ctx)
 	}
+
+	return held, failErr
 }

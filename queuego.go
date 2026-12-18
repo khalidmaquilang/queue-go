@@ -31,14 +31,27 @@ func New(configure ...func(cfg *Config)) *Package {
 // Register installs the package in an application.
 func (p *Package) Register(app *laravel.Registrar) error {
 	app.Services(p)
-	for name, c := range app.Config().Queue.Connections {
-		if c.Driver != "database" {
+	cfg := app.Config()
+	for name, c := range cfg.Queue.Connections {
+		var inner func(ctx context.Context) (queue.Driver, error)
+		switch c.Driver {
+		case "database":
+			inner = databaseDriver(c.Connection, c.Table)
+		case "redis":
+			// The framework turns this connection into one that fails at
+			// startup with an error naming the missing Redis connection; a
+			// wrapper would hide it.
+			if _, ok := cfg.Redis.Connections[c.Connection]; !ok {
+				continue
+			}
+			inner = redisDriver(c.Connection, c.BlockFor)
+		default:
 			continue
 		}
-		app.QueueConnection(name, queue.Connection{
-			Driver: &tracked{connection: name, inner: databaseDriver(c.Connection, c.Table), rec: p.recorder},
-			Queue:  c.Queue,
-		})
+		t := &tracked{connection: name, inner: inner, rec: func(context.Context) recorder { return p.recorder() }}
+		// Both framework drivers push in bulk and report sizes, and neither
+		// is closed by the queue.
+		app.QueueConnection(name, queue.Connection{Driver: wrap(t, true, true, nil), Queue: c.Queue})
 	}
 
 	return nil

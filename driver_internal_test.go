@@ -1,15 +1,23 @@
 package queuego
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/queue"
+	"go.laravel.com/web"
 )
 
 type recordedCall struct {
@@ -70,16 +78,45 @@ func (f *fakeRecorder) last() recordedCall {
 func newTrackedApp(t *testing.T) (*laraveltest.Client, *fakeRecorder) {
 	t.Helper()
 	fake := &fakeRecorder{}
-	pkg := New()
-	pkg.rec = fake
 
-	client := laraveltest.New(t, AppOptions(pkg),
+	return newAppRecordingTo(t, fake, nil), fake
+}
+
+func newAppRecordingTo(t *testing.T, rec recorder, configure func(cfg *config.Config, env *config.Env), with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+	pkg := New()
+	pkg.rec = rec
+	options := AppOptions(pkg)
+	options.Configure = configure
+	// The worker logs a retried job as a warning, which isn't news here. A
+	// logger of our own is how to raise the level: the one laraveltest
+	// supplies ignores LOG_LEVEL.
+	options.Logger = slog.New(web.LogHandler(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelError})))
+
+	return laraveltest.New(t, options, append([]laraveltest.Option{
 		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}),
 		laraveltest.RefreshDatabase,
 		laraveltest.Queue("database"),
-	)
+	}, with...)...)
+}
 
-	return client, fake
+func TestARedisJobRunsThroughTheWrapper(t *testing.T) {
+	if os.Getenv("REDIS_URL") == "" {
+		t.Skip("set REDIS_URL to run this test against a Redis server")
+	}
+	fake := &fakeRecorder{}
+	client := newAppRecordingTo(t, fake, func(cfg *config.Config, _ *config.Env) {
+		redis := cfg.Queue.Connections["redis"]
+		redis.Queue = fmt.Sprintf("queuego-test-%d", time.Now().UnixNano())
+		cfg.Queue.Connections["redis"] = redis
+	}, laraveltest.Queue("redis"))
+
+	if _, err := queue.Dispatch(client.Context(), FailsOnce{}); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("queue:work --stop-when-empty").AssertSuccessful()
+
+	assertCalls(t, fake, "push", "reserve", "release", "reserve", "settled")
 }
 
 func assertCalls(t *testing.T, fake *fakeRecorder, want ...string) {
@@ -144,4 +181,213 @@ func TestClearingAQueueIsRecorded(t *testing.T) {
 	if got, want := fake.last(), (recordedCall{"clear", "database", "default"}); got != want {
 		t.Fatalf("the recorder's last call is %+v, want %+v", got, want)
 	}
+}
+
+// SQLite can't write outside a transaction that is still open, so the
+// driver is built inside one and used after it rolled back.
+func TestADriverBuiltInsideATransactionOutlivesIt(t *testing.T) {
+	client := newAppRecordingTo(t, noRecorder{}, nil)
+	driver := &tracked{connection: "database", inner: databaseDriver("", "jobs"), rec: func(context.Context) recorder { return noRecorder{} }}
+
+	err := db.Transaction(client.Context(), func(ctx context.Context) error {
+		if _, err := driver.inner(ctx); err != nil {
+			return err
+		}
+
+		return errRolledBack
+	})
+	if !errors.Is(err, errRolledBack) {
+		t.Fatalf("the transaction returned %v, want it rolled back", err)
+	}
+	if err := driver.Push(client.Context(), "default", []byte("{}"), 0); err != nil {
+		t.Fatal(err)
+	}
+
+	client.AssertDatabaseCount("jobs", 1)
+}
+
+var errRolledBack = errors.New("rolled back")
+
+func TestAConnectionOnANamedDatabaseKeepsItsJobsThere(t *testing.T) {
+	fake := &fakeRecorder{}
+	client := newAppRecordingTo(t, fake, func(cfg *config.Config, _ *config.Env) {
+		cfg.Database.Connections = map[string]config.Connection{"jobs": {URL: "sqlite::memory:"}}
+		database := cfg.Queue.Connections["database"]
+		database.Connection = "jobs"
+		cfg.Queue.Connections["database"] = database
+	})
+	jobsDB := db.Connection(client.Context(), "jobs")
+	if err := queue.CreateTables(jobsDB); err != nil {
+		t.Fatal(err)
+	}
+	countJobs := func() int {
+		t.Helper()
+		n, err := db.Table("jobs").Count(jobsDB)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return n
+	}
+
+	if _, err := queue.Dispatch(client.Context(), Succeeds{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := countJobs(); n != 1 {
+		t.Fatalf("the jobs database holds %d jobs, want 1", n)
+	}
+	client.AssertDatabaseCount("jobs", 0)
+
+	client.Command("queue:work --stop-when-empty").AssertSuccessful()
+	if n := countJobs(); n != 0 {
+		t.Fatalf("the jobs database holds %d jobs after the worker ran, want 0", n)
+	}
+	assertCalls(t, fake, "push", "reserve", "settled")
+}
+
+type failingRecorder struct{}
+
+var errDown = errors.New("down")
+
+func (failingRecorder) recordPush(context.Context, string, string, []byte, time.Duration) error {
+	return errDown
+}
+
+func (failingRecorder) recordReserve(context.Context, string, string, []byte, int) error {
+	return errDown
+}
+
+func (failingRecorder) recordRelease(context.Context, []byte, time.Duration) error { return errDown }
+
+func (failingRecorder) recordSettled(context.Context, []byte) error { return errDown }
+
+func (failingRecorder) recordClear(context.Context, string, string) error { return errDown }
+
+type panickingRecorder struct{}
+
+func (panickingRecorder) recordPush(context.Context, string, string, []byte, time.Duration) error {
+	panic(errDown)
+}
+
+func (panickingRecorder) recordReserve(context.Context, string, string, []byte, int) error {
+	panic(errDown)
+}
+
+func (panickingRecorder) recordRelease(context.Context, []byte, time.Duration) error {
+	panic(errDown)
+}
+
+func (panickingRecorder) recordSettled(context.Context, []byte) error { panic(errDown) }
+
+func (panickingRecorder) recordClear(context.Context, string, string) error { panic(errDown) }
+
+func TestAFailingRecorderDoesNotFailTheQueue(t *testing.T) {
+	assertTheQueueWorks(t, failingRecorder{})
+}
+
+func TestAPanickingRecorderDoesNotFailTheQueue(t *testing.T) {
+	assertTheQueueWorks(t, panickingRecorder{})
+}
+
+func assertTheQueueWorks(t *testing.T, rec recorder) {
+	t.Helper()
+	logs := captureLogs(t)
+	client := newAppRecordingTo(t, rec, nil)
+
+	if _, err := queue.Dispatch(client.Context(), FailsOnce{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := queue.Bulk(client.Context(), Succeeds{}, Succeeds{}); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("queue:work --stop-when-empty").AssertSuccessful()
+	client.AssertDatabaseCount("jobs", 0)
+	client.AssertDatabaseCount("failed_jobs", 0)
+
+	if _, err := queue.Dispatch(client.Context(), Succeeds{}); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("queue:clear database --force").AssertSuccessful()
+	client.AssertDatabaseCount("jobs", 0)
+
+	for _, what := range []string{"push", "reservation", "release", "settlement", "clear"} {
+		if !strings.Contains(logs.String(), "level=ERROR msg=\"queuego couldn't record a job's "+what+"\" error=") {
+			t.Errorf("the logs don't report the failed %s:\n%s", what, logs)
+		}
+	}
+}
+
+// captureLogs sends the default logger, which queuego logs to and which an
+// application under test leaves alone, to a buffer for the test's duration.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	return &logs
+}
+
+func TestADriverCallWithoutAnApplicationReturnsAnError(t *testing.T) {
+	driver := &tracked{inner: databaseDriver("", "jobs")}
+
+	if err := driver.Push(context.Background(), "default", []byte("a"), 0); err == nil {
+		t.Fatal("Push without an application returned nil, want an error")
+	}
+	if err := driver.Push(context.Background(), "default", []byte("a"), 0); err == nil {
+		t.Fatal("a second Push without an application returned nil, want an error")
+	}
+}
+
+type stubJob struct{}
+
+func (stubJob) Queue() string                                        { return "default" }
+func (stubJob) Payload() []byte                                      { return []byte("{}") }
+func (stubJob) Attempts() int                                        { return 1 }
+func (stubJob) Renew(context.Context) (bool, error)                  { return true, nil }
+func (stubJob) Delete(context.Context) (bool, error)                 { return true, nil }
+func (stubJob) Release(context.Context, time.Duration) (bool, error) { return true, nil }
+
+type failableStubJob struct{ stubJob }
+
+func (failableStubJob) Fail(context.Context, error) (bool, error) { return true, nil }
+
+type stubDriver struct{ job queue.Reserved }
+
+func (stubDriver) Push(context.Context, string, []byte, time.Duration) error { return nil }
+
+func (d stubDriver) Reserve(context.Context, []string) (queue.Reserved, error) { return d.job, nil }
+
+func (stubDriver) Clear(context.Context, string) (int64, error) { return 0, nil }
+
+func reserveThroughTheWrapper(t *testing.T, job queue.Reserved, rec recorder) queue.Reserved {
+	t.Helper()
+	driver := &tracked{
+		connection: "stub",
+		inner:      func(context.Context) (queue.Driver, error) { return stubDriver{job}, nil },
+		rec:        func(context.Context) recorder { return rec },
+	}
+	reserved, err := driver.Reserve(t.Context(), []string{"default"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return reserved
+}
+
+func TestAReservedJobIsAFailerOnlyWhenTheDriversJobIs(t *testing.T) {
+	if _, ok := reserveThroughTheWrapper(t, stubJob{}, noRecorder{}).(queue.Failer); ok {
+		t.Error("the wrapped job is a queue.Failer, but the driver's job isn't")
+	}
+
+	fake := &fakeRecorder{}
+	failer, ok := reserveThroughTheWrapper(t, failableStubJob{}, fake).(queue.Failer)
+	if !ok {
+		t.Fatal("the wrapped job isn't a queue.Failer, but the driver's job is")
+	}
+	if held, err := failer.Fail(t.Context(), errDown); !held || err != nil {
+		t.Fatalf("Fail returned %t, %v, want true, nil", held, err)
+	}
+	assertCalls(t, fake, "reserve", "settled")
 }
