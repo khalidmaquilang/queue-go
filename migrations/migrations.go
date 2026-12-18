@@ -20,18 +20,19 @@ func createTables(ctx context.Context) error {
 		table.String("connection")
 		table.String("queue")
 		table.String("status")
-		table.Text("data")
+		table.LongText("data")
 		table.String("batch_id").Default("")
 		table.Timestamp("dispatched_at")
 		table.Timestamp("available_at").Nullable()
 		table.Timestamp("reserved_at").Nullable()
 		table.Timestamp("finished_at").Nullable()
 		table.Integer("attempts").Default(0)
-		table.Text("error").Default("")
+		table.LongText("error").Default("")
 		table.Timestamp("updated_at")
 
 		table.Index("status", "updated_at")
-		table.Index("connection", "queue", "status")
+		table.Index("status", "dispatched_at")
+		table.Index("status", "connection", "queue")
 	})
 	if err != nil {
 		return err
@@ -43,7 +44,7 @@ func createTables(ctx context.Context) error {
 		table.Timestamp("started_at")
 		table.BigInteger("duration_ms")
 		table.String("outcome")
-		table.Text("error").Default("")
+		table.LongText("error").Default("")
 
 		table.Index("job_id")
 	})
