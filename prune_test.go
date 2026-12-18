@@ -38,6 +38,10 @@ func TestPruneRemovesOldRowsAndKeepsRecentOnes(t *testing.T) {
 	seed("running-old", StatusRunning, 8*24*time.Hour)
 	seed("running-new", StatusRunning, 6*24*time.Hour)
 	seed("unfinished-completed-old", StatusCompleted, 61*time.Minute)
+	seed("delayed-waiting", StatusDelayed, 8*24*time.Hour)
+	if _, err := db.Table(jobsTable).WhereEq("id", "delayed-waiting").Update(ctx, db.Values{"available_at": now.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Table(jobsTable).WhereEq("id", "unfinished-completed-old").Update(ctx, db.Values{"finished_at": nil}); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +59,7 @@ func TestPruneRemovesOldRowsAndKeepsRecentOnes(t *testing.T) {
 		t.Fatalf("deleted %d jobs, want 6", deleted)
 	}
 
-	wantKept := []string{"completed-new", "failed-new", "running-new"}
+	wantKept := []string{"completed-new", "delayed-waiting", "failed-new", "running-new"}
 	for _, table := range []struct{ name, column string }{{jobsTable, "id"}, {attemptsTable, "job_id"}} {
 		ids, err := db.Table(table.name).OrderBy(table.column).Pluck[string](ctx, table.column)
 		if err != nil {

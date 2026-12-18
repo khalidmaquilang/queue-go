@@ -28,7 +28,11 @@ func (store) prune(ctx context.Context, now time.Time, cfg Config) (int64, error
 		OrWhereGroup(func(q *db.Query) *db.Query {
 			return q.
 				WhereIn("status", []string{string(StatusPending), string(StatusDelayed), string(StatusRunning)}).
-				WhereLt("updated_at", now.Add(-cfg.KeepStale))
+				WhereLt("updated_at", now.Add(-cfg.KeepStale)).
+				// A job delayed for longer than KeepStale is still waiting.
+				WhereGroup(func(q *db.Query) *db.Query {
+					return q.WhereNull("available_at").OrWhere("available_at", "<=", now)
+				})
 		}).
 		Delete(ctx)
 	if err != nil {
