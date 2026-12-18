@@ -1,0 +1,75 @@
+package queuego
+
+import (
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+
+	"go.laravel.com/config"
+	"go.laravel.com/web"
+)
+
+// Config holds the package's settings. The environment sets them, and the
+// functions given to New change them afterwards.
+type Config struct {
+	// Path is where the dashboard is served. QUEUE_GO_PATH sets it.
+	Path string
+	// KeepCompleted is how long completed jobs are kept.
+	// QUEUE_GO_KEEP_COMPLETED sets it, in minutes.
+	KeepCompleted time.Duration
+	// KeepFailed is how long failed jobs are kept. QUEUE_GO_KEEP_FAILED sets
+	// it, in minutes.
+	KeepFailed time.Duration
+	// KeepStale is how long jobs that never finished are kept, counted from
+	// their last change. QUEUE_GO_KEEP_STALE sets it, in minutes.
+	KeepStale time.Duration
+	// Authorize decides who may see the dashboard. Nil lets everyone in
+	// when the application runs in the local environment, and no one
+	// elsewhere.
+	Authorize func(r *web.Request) bool
+}
+
+func readConfig(env *config.Env, configure []func(cfg *Config)) (Config, error) {
+	cfg := Config{
+		Path:          env.String("QUEUE_GO_PATH", "queue-go"),
+		KeepCompleted: minutes(env, "QUEUE_GO_KEEP_COMPLETED", 60),
+		KeepFailed:    minutes(env, "QUEUE_GO_KEEP_FAILED", 7*24*60),
+		KeepStale:     minutes(env, "QUEUE_GO_KEEP_STALE", 7*24*60),
+	}
+	for _, fn := range configure {
+		fn(&cfg)
+	}
+	cfg.Path = strings.Trim(cfg.Path, "/")
+
+	return cfg, cfg.validate()
+}
+
+func minutes(env *config.Env, name string, fallback int) time.Duration {
+	return time.Duration(env.Int(name, fallback)) * time.Minute
+}
+
+func (c Config) validate() error {
+	if c.Path == "" || strings.IndexFunc(c.Path, unicode.IsSpace) >= 0 {
+		return fmt.Errorf("QUEUE_GO_PATH %q must not be empty or contain whitespace", c.Path)
+	}
+	for _, d := range []struct {
+		name  string
+		value time.Duration
+	}{
+		{"QUEUE_GO_KEEP_COMPLETED", c.KeepCompleted},
+		{"QUEUE_GO_KEEP_FAILED", c.KeepFailed},
+		{"QUEUE_GO_KEEP_STALE", c.KeepStale},
+	} {
+		if d.value <= 0 {
+			return fmt.Errorf("%s must be more than zero minutes", d.name)
+		}
+	}
+
+	return nil
+}
+
+// Config returns the settings the package registered with.
+func (p *Package) Config() Config {
+	return p.config
+}

@@ -1,0 +1,89 @@
+package queuego_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/laraveltest"
+
+	"github.com/khalidmaquilang/queue-go"
+)
+
+func TestConfigDefaults(t *testing.T) {
+	cfg := queuego.From(newApp(t).Context()).Config()
+
+	if cfg.Path != "queue-go" || cfg.KeepCompleted != time.Hour || cfg.KeepFailed != 7*24*time.Hour || cfg.KeepStale != 7*24*time.Hour || cfg.Authorize != nil {
+		t.Fatalf("defaults are %+v", cfg)
+	}
+}
+
+func TestConfigReadsTheEnvironment(t *testing.T) {
+	client := newApp(t, laraveltest.Env(map[string]string{
+		"QUEUE_GO_PATH":           "/admin/queues/",
+		"QUEUE_GO_KEEP_COMPLETED": "5",
+	}))
+
+	cfg := queuego.From(client.Context()).Config()
+	if cfg.Path != "admin/queues" || cfg.KeepCompleted != 5*time.Minute {
+		t.Fatalf("settings are %+v", cfg)
+	}
+}
+
+func TestConfigureFunctionsChangeTheEnvironmentsSettings(t *testing.T) {
+	pkg := queuego.New(func(cfg *queuego.Config) { cfg.KeepFailed = time.Minute })
+	client := laraveltest.New(t, queuego.AppOptions(pkg), laraveltest.Env(map[string]string{
+		"DATABASE_URL":            "sqlite::memory:",
+		"QUEUE_GO_KEEP_COMPLETED": "5",
+	}))
+
+	cfg := queuego.From(client.Context()).Config()
+	if cfg.KeepFailed != time.Minute || cfg.KeepCompleted != 5*time.Minute {
+		t.Fatalf("settings are %+v", cfg)
+	}
+	cfg.Path = "changed"
+	if queuego.From(client.Context()).Config().Path != "queue-go" {
+		t.Fatal("Config returns the package's own settings")
+	}
+}
+
+func TestABadSettingStopsTheApplication(t *testing.T) {
+	tests := map[string]struct {
+		name, value string
+	}{
+		"slash only":        {"QUEUE_GO_PATH", "/"},
+		"whitespace":        {"QUEUE_GO_PATH", "a b"},
+		"zero completed":    {"QUEUE_GO_KEEP_COMPLETED", "0"},
+		"negative failed":   {"QUEUE_GO_KEEP_FAILED", "-1"},
+		"zero stale":        {"QUEUE_GO_KEEP_STALE", "0"},
+		"not a number":      {"QUEUE_GO_KEEP_COMPLETED", "soon"},
+		"not a number, too": {"QUEUE_GO_KEEP_STALE", "1.5"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := laravel.New(laravel.Options{
+				Config:   laraveltest.Config(),
+				Env:      config.NewEnv(map[string]string{tt.name: tt.value}),
+				Packages: []laravel.Package{queuego.New()},
+			})
+
+			if err == nil || !strings.Contains(err.Error(), tt.name) {
+				t.Fatalf("got %v, want an error naming %s", err, tt.name)
+			}
+		})
+	}
+}
+
+func TestABadSettingFromCodeNamesTheVariable(t *testing.T) {
+	_, err := laravel.New(laravel.Options{
+		Config:   laraveltest.Config(),
+		Env:      config.NewEnv(nil),
+		Packages: []laravel.Package{queuego.New(func(cfg *queuego.Config) { cfg.Path = "" })},
+	})
+
+	if err == nil || !strings.Contains(err.Error(), "QUEUE_GO_PATH") {
+		t.Fatalf("got %v, want an error naming QUEUE_GO_PATH", err)
+	}
+}

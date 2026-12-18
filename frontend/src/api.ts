@@ -1,0 +1,148 @@
+export type Status = 'pending' | 'delayed' | 'running' | 'completed' | 'failed';
+
+export type Outcome = 'succeeded' | 'released' | 'deleted' | 'debounced' | 'missing models' | 'retrying' | 'failed';
+
+export interface Queue {
+	connection: string;
+	queue: string;
+	pending: number;
+	delayed: number;
+	running: number;
+}
+
+export interface Job {
+	id: string;
+	name: string;
+	connection: string;
+	queue: string;
+	status: Status;
+	batch_id: string;
+	dispatched_at: string;
+	available_at: string | null;
+	reserved_at: string | null;
+	finished_at: string | null;
+	attempts: number;
+	error: string;
+}
+
+export interface ListedJob extends Job {
+	outcome: Outcome | '';
+	duration_ms: number | null;
+}
+
+export interface Attempt {
+	number: number;
+	started_at: string;
+	duration_ms: number;
+	outcome: Outcome;
+	error: string;
+}
+
+export interface JobDetail extends Job {
+	data: unknown;
+	attempt_log: Attempt[];
+}
+
+export interface FailedJob {
+	id: string;
+	name: string;
+	connection: string;
+	queue: string;
+	error: string;
+	failed_at: string | null;
+	attempts: number;
+	retryable: boolean;
+}
+
+export interface Page<T> {
+	data: T[];
+	page: number;
+	per_page: number;
+	total: number;
+}
+
+export interface FailedPage extends Page<FailedJob> {
+	retryable: boolean;
+	retryable_total: number;
+	reason: string;
+}
+
+export interface RetryAllResult {
+	retried: number;
+	failed: number;
+}
+
+export class ApiError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+	) {
+		super(message);
+	}
+}
+
+const root = document.getElementById('queue-go')!;
+
+export const base = root.dataset.base ?? '';
+
+async function request<T>(method: string, path: string): Promise<T> {
+	const headers: Record<string, string> = { Accept: 'application/json' };
+	if (method !== 'GET') {
+		headers['X-CSRF-TOKEN'] = root.dataset.csrf ?? '';
+	}
+
+	let response: Response;
+	try {
+		response = await fetch(base + '/api/' + path, { method, headers, credentials: 'same-origin' });
+	} catch {
+		throw new ApiError('The dashboard could not reach the server.', 0);
+	}
+
+	if (!response.ok) {
+		if (response.status === 403) {
+			// The page's token is the one it was served with, so a session
+			// that changed since then fails every write until a reload.
+			if (response.headers.get('X-CSRF-Error') === 'token-mismatch') {
+				throw new ApiError('Your session changed. Reload the page and try again.', 403);
+			}
+			throw new ApiError('You are not allowed to view this dashboard.', 403);
+		}
+		const body = await response.json().catch(() => null);
+		const message = typeof body?.message === 'string' && body.message !== '' ? body.message : response.statusText;
+		throw new ApiError(message || `The request failed with status ${response.status}.`, response.status);
+	}
+
+	if (response.status === 204) {
+		return undefined as T;
+	}
+
+	return response.json() as Promise<T>;
+}
+
+export function getQueues(): Promise<{ queues: Queue[] }> {
+	return request('GET', 'queues');
+}
+
+export function getJobs(status: 'pending' | 'completed', page: number): Promise<Page<ListedJob>> {
+	return request('GET', `jobs?status=${status}&page=${page}`);
+}
+
+export function getJob(id: string): Promise<JobDetail> {
+	return request('GET', `jobs/${encodeURIComponent(id)}`);
+}
+
+export function getFailed(page: number): Promise<FailedPage> {
+	return request('GET', `failed?page=${page}`);
+}
+
+export function retryFailed(id: string): Promise<void> {
+	return request('POST', `failed/${encodeURIComponent(id)}/retry`);
+}
+
+export function retryAllFailed(): Promise<RetryAllResult> {
+	return request('POST', 'failed/retry');
+}
+
+export function deleteFailed(id: string): Promise<void> {
+	return request('DELETE', `failed/${encodeURIComponent(id)}`);
+}

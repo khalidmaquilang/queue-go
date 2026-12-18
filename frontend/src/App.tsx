@@ -1,0 +1,108 @@
+import { useEffect, useState } from 'react';
+import { Dashboard } from './pages/Dashboard';
+import { Failed } from './pages/Failed';
+import { JobDetail } from './pages/JobDetail';
+import { Jobs } from './pages/Jobs';
+
+const links = [
+	{ href: '#/', label: 'Dashboard' },
+	{ href: '#/pending', label: 'Pending' },
+	{ href: '#/completed', label: 'Completed' },
+	{ href: '#/failed', label: 'Failed' },
+];
+
+function currentRoute(): string {
+	return window.location.hash.replace(/^#/, '') || '/';
+}
+
+// decoded is null for a hand-edited hash that isn't valid percent-encoding.
+function decoded(text: string): string | null {
+	try {
+		return decodeURIComponent(text);
+	} catch {
+		return null;
+	}
+}
+
+function Page({ route }: { route: string }) {
+	if (route === '/') {
+		return <Dashboard />;
+	}
+	if (route === '/pending') {
+		return <Jobs key="pending" status="pending" />;
+	}
+	if (route === '/completed') {
+		return <Jobs key="completed" status="completed" />;
+	}
+	if (route === '/failed') {
+		return <Failed />;
+	}
+	if (route.startsWith('/jobs/') && route.length > '/jobs/'.length) {
+		const id = decoded(route.slice('/jobs/'.length));
+		if (id !== null) {
+			return <JobDetail key={id} id={id} />;
+		}
+	}
+
+	return (
+		<p className="text-sm">
+			There is no such page.{' '}
+			<a href="#/" className="text-blue-700 underline dark:text-blue-400">
+				Go to the dashboard
+			</a>
+			.
+		</p>
+	);
+}
+
+export function App() {
+	const [route, setRoute] = useState(currentRoute);
+
+	useEffect(() => {
+		const onHashChange = () => {
+			setRoute(currentRoute());
+			window.scrollTo(0, 0);
+		};
+		window.addEventListener('hashchange', onHashChange);
+
+		return () => window.removeEventListener('hashchange', onHashChange);
+	}, []);
+
+	const active = route.startsWith('/jobs/') ? null : route;
+
+	return (
+		<div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+			<header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+				<div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3">
+					<h1 className="font-mono text-base font-bold tracking-tight">queue-go</h1>
+					<nav aria-label="Main">
+						<ul className="flex flex-wrap gap-1 text-sm">
+							{links.map((link) => {
+								const current = active === link.href.slice(1);
+
+								return (
+									<li key={link.href}>
+										<a
+											href={link.href}
+											aria-current={current ? 'page' : undefined}
+											className={`block rounded px-3 py-1.5 font-medium ${
+												current
+													? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+													: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+											}`}
+										>
+											{link.label}
+										</a>
+									</li>
+								);
+							})}
+						</ul>
+					</nav>
+				</div>
+			</header>
+			<main className="mx-auto max-w-7xl px-4 py-6">
+				<Page route={route} />
+			</main>
+		</div>
+	);
+}
