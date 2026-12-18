@@ -101,6 +101,27 @@ export interface FailedJob {
 	retryable: boolean;
 }
 
+export type BatchStatus = 'running' | 'finished' | 'cancelled' | 'gone';
+
+export interface Batch {
+	id: string;
+	name: string;
+	status: BatchStatus;
+	total_jobs: number;
+	pending_jobs: number;
+	processed_jobs: number;
+	failed_jobs: number;
+	progress: number;
+	created_at: string | null;
+	cancelled_at: string | null;
+	finished_at: string | null;
+}
+
+export interface BatchDetail {
+	batch: Batch;
+	jobs: Page<ListedJob>;
+}
+
 export interface Page<T> {
 	data: T[];
 	page: number;
@@ -204,4 +225,20 @@ export function retryAllFailed(): Promise<RetryAllResult> {
 
 export function deleteFailed(id: string): Promise<void> {
 	return request('DELETE', `failed/${encodeURIComponent(id)}`);
+}
+
+export function getBatches(page: number): Promise<Page<Batch>> {
+	return request('GET', `batches?page=${page}`);
+}
+
+export function getBatch(id: string, page: number): Promise<BatchDetail> {
+	return request('GET', `batches/${encodeURIComponent(id)}?page=${page}`);
+}
+
+export function retryBatch(id: string): Promise<{ retried: number }> {
+	return request('POST', `batches/${encodeURIComponent(id)}/retry`);
+}
+
+export function cancelBatch(id: string): Promise<void> {
+	return request('POST', `batches/${encodeURIComponent(id)}/cancel`);
 }

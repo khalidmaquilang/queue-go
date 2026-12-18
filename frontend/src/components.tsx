@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import type { Outcome, Status } from './api';
+import type { BatchStatus, Outcome, Status } from './api';
 
-const badgeColours: Record<Status | Outcome, string> = {
+const badgeColours: Record<Status | Outcome | BatchStatus, string> = {
 	pending: 'bg-slate-100 text-slate-700 ring-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-600',
 	delayed: 'bg-amber-50 text-amber-800 ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-700',
 	running: 'bg-sky-50 text-sky-800 ring-sky-300 dark:bg-sky-950 dark:text-sky-200 dark:ring-sky-700',
@@ -12,10 +12,13 @@ const badgeColours: Record<Status | Outcome, string> = {
 	released: 'bg-violet-50 text-violet-800 ring-violet-300 dark:bg-violet-950 dark:text-violet-200 dark:ring-violet-700',
 	deleted: 'bg-zinc-100 text-zinc-700 ring-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-600',
 	debounced: 'bg-zinc-100 text-zinc-700 ring-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-600',
+	finished: 'bg-emerald-50 text-emerald-800 ring-emerald-300 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-700',
+	cancelled: 'bg-zinc-100 text-zinc-700 ring-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-600',
+	gone: 'bg-zinc-100 text-zinc-700 ring-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-600',
 	'missing models': 'bg-fuchsia-50 text-fuchsia-800 ring-fuchsia-300 dark:bg-fuchsia-950 dark:text-fuchsia-200 dark:ring-fuchsia-700',
 };
 
-export function Badge({ value }: { value: Status | Outcome }) {
+export function Badge({ value }: { value: Status | Outcome | BatchStatus }) {
 	const colours = badgeColours[value] ?? badgeColours.pending;
 
 	return (
@@ -147,24 +150,46 @@ const buttonStyles = {
 export function Button({
 	kind = 'plain',
 	busy = false,
+	disabled = false,
 	onClick,
 	children,
 }: {
 	kind?: keyof typeof buttonStyles;
 	busy?: boolean;
+	disabled?: boolean;
 	onClick: () => void;
 	children: ReactNode;
 }) {
 	return (
 		<button
 			type="button"
-			disabled={busy}
+			disabled={busy || disabled}
 			aria-busy={busy}
 			onClick={onClick}
 			className={`rounded border px-2 py-1 text-xs font-medium whitespace-nowrap disabled:cursor-wait disabled:opacity-60 ${buttonStyles[kind]}`}
 		>
 			{children}
 		</button>
+	);
+}
+
+export function ProgressBar({ value, label }: { value: number; label: string }) {
+	const percent = Math.min(100, Math.max(0, Math.round(value)));
+
+	return (
+		<div className="flex items-center gap-2">
+			<div
+				role="progressbar"
+				aria-label={label}
+				aria-valuenow={percent}
+				aria-valuemin={0}
+				aria-valuemax={100}
+				className="h-2 w-32 overflow-hidden rounded bg-slate-200 dark:bg-slate-700"
+			>
+				<div className="h-full bg-blue-600 dark:bg-blue-500" style={{ width: `${percent}%` }} />
+			</div>
+			<span className="tabular-nums">{percent}%</span>
+		</div>
 	);
 }
 

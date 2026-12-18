@@ -4,6 +4,12 @@
 
 First release of job tracking, the dashboard and statistics.
 
+### Batches
+
+- A Batches screen listing the application's job batches with progress, failed count, created time and status, and a batch screen with its counts, its jobs, and Retry failed and Cancel buttons (the framework's `RetryBatch` and `CancelBatch`).
+- A job's batch ID on its detail page links to the batch.
+- A new migration, `2026_12_21_000000_index_queue_go_jobs_batch`, adds an index on `queue_go_jobs (batch_id, dispatched_at)`. Run `migrate` after upgrading. On a large table, run it while the queue is quiet.
+
 ### Statistics
 
 - Dashboard tiles: jobs per minute, jobs past hour, failed jobs past 7 days, longest wait, max runtime and max throughput.

@@ -103,6 +103,16 @@ Graphs need:
 
 The tiles that read the tracked jobs work without either. Statistics add no further work to dispatching or running a job: the tiles read the tracked rows, and the snapshot reads each finished five-minute period's rows once.
 
+### Batches
+
+The **Batches** screen lists the job batches your application dispatches, newest first, 50 a page. Each row shows the batch's name (its ID when it has none), a progress bar with its percentage, how many jobs failed, when it was created and its status: running, finished or cancelled. Click a batch to see its total, pending, processed and failed counts, and its jobs in the same table as the Pending screen. A job's detail page links to its batch.
+
+**Retry failed** and **Cancel** call the framework's `queue.RetryBatch` and `queue.CancelBatch`, so they do what the same calls from your code do. Retry failed is enabled when the batch has failed jobs and is running or finished. Cancel is enabled while the batch is running, and asks to confirm. When the framework refuses (for example, retrying a cancelled batch), the screen shows its message.
+
+The figures are the framework's. It counts a failed job as still pending, so a batch dispatched with `AllowFailures` where one of two jobs failed shows as finished at 50%.
+
+A batch is listed while queue-go still tracks one of its jobs, and leaves the list when `queue-go:prune` removes the last of them. Batches dispatched before queue-go was installed are not listed, and queue-go does not prune the framework's batch tables: use `queue.PruneBatches`. A listed batch the framework no longer stores shows as "No longer stored". Batches add no work to dispatching or running a job; the lists read the tracked jobs and the framework's batch store when the screen refreshes.
+
 ### Configuration
 
 The environment sets the package's settings, and the functions you pass to `New` change them afterwards:
@@ -188,7 +198,7 @@ The wrapped driver keeps exactly the optional interfaces of the driver inside it
 - Databases: developed and tested on SQLite and PostgreSQL. MySQL and MariaDB are not yet verified.
 - The tiles split a queue's name into connection and queue at its first colon, so a queue connection whose configured name contains a colon is shown with the wrong connection and queue on the Max runtime and Max throughput tiles.
 - Statistics go back only as far as the kept snapshots (`KeepSnapshots`, two hours by default). There is no longer history.
-- This release has no tags, batch screen or worker supervision yet. See the [roadmap](ROADMAP.md).
+- This release has no tags, alerts or worker supervision yet. See the [roadmap](ROADMAP.md).
 
 ### Rebuilding the dashboard
 
