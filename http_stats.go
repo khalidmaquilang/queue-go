@@ -96,7 +96,7 @@ func (p *Package) metrics(r *web.Request) *web.Response {
 	kind, stored := metricKind(r)
 	body := metricsJSON{Kind: kind, GraphsAvailable: p.config.KeepCompleted >= graphsNeedKept, Entries: []metricEntryJSON{}}
 
-	at, entries, ok, err := store{}.metricEntries(r, stored)
+	at, entries, ok, err := store{}.metricEntries(r, date.Now(r), p.config, stored)
 	if err != nil {
 		slog.ErrorContext(r, "queuego couldn't read the snapshots", "error", err)
 	}

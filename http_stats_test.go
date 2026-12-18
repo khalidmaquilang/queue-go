@@ -268,6 +268,7 @@ func TestTheMetricsListShowsTheNewestBucket(t *testing.T) {
 
 func TestTheQueuesListUsesConnectionAndQueue(t *testing.T) {
 	client := newAPIApp(t, queuego.New())
+	client.TravelTo(statsNow)
 	insertSnapshot(t, client, slot1000, "bucket", "", 0, nil)
 	insertSnapshot(t, client, slot1000, "job", "app/jobs.A", 3, 100)
 	insertSnapshot(t, client, slot1000, "queue", "database:default", 3, 100)
@@ -416,4 +417,82 @@ func TestMetricsAreBehindTheAccessCheck(t *testing.T) {
 
 	client.GetJSON("/queue-go/api/metrics?kind=jobs").AssertForbidden()
 	client.GetJSON(seriesPath("jobs", "app/jobs.A")).AssertForbidden()
+}
+
+func TestAnUnrecordedSlotIsAGapEvenWithARow(t *testing.T) {
+	client := newAPIApp(t, queuego.New(func(cfg *queuego.Config) { cfg.KeepSnapshots = 4 }))
+	client.TravelTo(slot1015.Add(6 * time.Minute))
+	insertSnapshot(t, client, slot1000, "bucket", "", 0, nil)
+	insertSnapshot(t, client, slot1000, "job", "app/jobs.A", 3, 200)
+	insertSnapshot(t, client, slot1010, "job", "app/jobs.A", 9, 900)
+
+	client.GetJSON(seriesPath("jobs", "app/jobs.A")).AssertOK().
+		AssertJSONPath("points.2.bucket", "2026-12-19T10:10:00Z").
+		AssertJSONPath("points.2.recorded", false).
+		AssertJSONPath("points.2.throughput", 0).
+		AssertJSONPath("points.2.runtime_ms", nil)
+}
+
+func TestTheSeriesWindowHasExactEdges(t *testing.T) {
+	client := newAPIApp(t, queuego.New(func(cfg *queuego.Config) { cfg.KeepSnapshots = 4 }))
+	client.TravelTo(slot1015.Add(6 * time.Minute))
+	before, after := slot1000.Add(-bucketGap), slot1015.Add(bucketGap)
+	for _, b := range []time.Time{before, slot1000, slot1015, after} {
+		insertSnapshot(t, client, b, "bucket", "", 0, nil)
+	}
+	insertSnapshot(t, client, before, "job", "app/jobs.Before", 1, 1)
+	insertSnapshot(t, client, after, "job", "app/jobs.After", 1, 1)
+	insertSnapshot(t, client, slot1000, "job", "app/jobs.Oldest", 4, 40)
+	insertSnapshot(t, client, slot1015, "job", "app/jobs.Newest", 5, 50)
+
+	client.GetJSON(seriesPath("jobs", "app/jobs.Before")).AssertNotFound()
+	client.GetJSON(seriesPath("jobs", "app/jobs.After")).AssertNotFound()
+
+	oldest := client.GetJSON(seriesPath("jobs", "app/jobs.Oldest")).AssertOK()
+	oldest.AssertJSONPath("points.0.bucket", "2026-12-19T10:00:00Z").
+		AssertJSONPath("points.0.throughput", 4).
+		AssertJSONPath("points.3.bucket", "2026-12-19T10:15:00Z").
+		AssertJSONPath("points.3.throughput", 0)
+	if n := len(oldest.JSON[map[string]any]()["points"].([]any)); n != 4 {
+		t.Errorf("the series has %d points, want 4", n)
+	}
+	client.GetJSON(seriesPath("jobs", "app/jobs.Newest")).AssertOK().
+		AssertJSONPath("points.0.throughput", 0).
+		AssertJSONPath("points.3.throughput", 5)
+}
+
+const bucketGap = 5 * time.Minute
+
+func TestTheListIsOrderedByByteOrder(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	client.TravelTo(statsNow)
+	insertSnapshot(t, client, slot1000, "bucket", "", 0, nil)
+	for _, name := range []string{"a", "C", "B"} {
+		insertSnapshot(t, client, slot1000, "job", name, 1, 1)
+	}
+
+	var names []string
+	for _, e := range metricsBody(client, "jobs")["entries"].([]any) {
+		names = append(names, e.(map[string]any)["name"].(string))
+	}
+	if !slices.Equal(names, []string{"B", "C", "a"}) {
+		t.Errorf("the entries are %v, want [B C a]", names)
+	}
+}
+
+func TestTheListOnlyHoldsTheKeptSlots(t *testing.T) {
+	client := newAPIApp(t, queuego.New(func(cfg *queuego.Config) { cfg.KeepSnapshots = 4 }))
+	client.TravelTo(slot1015.Add(6 * time.Minute))
+	before, after := slot1000.Add(-bucketGap), slot1015.Add(bucketGap)
+	for _, b := range []time.Time{before, slot1000, after} {
+		insertSnapshot(t, client, b, "bucket", "", 0, nil)
+	}
+	insertSnapshot(t, client, before, "job", "app/jobs.Before", 1, 1)
+	insertSnapshot(t, client, after, "job", "app/jobs.After", 1, 1)
+	insertSnapshot(t, client, slot1000, "job", "app/jobs.Kept", 2, 2)
+
+	client.GetJSON("/queue-go/api/metrics?kind=jobs").AssertOK().AssertExactJSON(map[string]any{
+		"kind": "jobs", "snapshot_at": "2026-12-19T10:05:00Z", "graphs_available": true,
+		"entries": []any{map[string]any{"name": "app/jobs.Kept", "throughput": 2, "runtime_ms": 2}},
+	})
 }

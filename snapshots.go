@@ -212,19 +212,34 @@ type metricRow struct {
 	RuntimeMS  *int64 `db:"runtime_ms"`
 }
 
-// metricEntries returns when the newest recorded bucket ended and every name
-// of the kind in the kept snapshots, by name, with its figures in that bucket.
-// A name that is absent from it has no throughput and no runtime. The
-// (kind, name, bucket) index serves the read.
-func (store) metricEntries(ctx context.Context, kind string) (at time.Time, entries []metricEntry, ok bool, err error) {
+// keptSlots is the first and last of the newest cfg.KeepSnapshots bucket
+// slots.
+func keptSlots(now time.Time, cfg Config) (first, last time.Time) {
+	last = lastSettledBucket(now)
+
+	return last.Add(-time.Duration(cfg.KeepSnapshots-1) * bucketSize), last
+}
+
+// metricEntries returns when the newest recorded bucket in the kept slots
+// ended and every name of the kind with a row in those slots, by name, with
+// its figures in that bucket. A name that is absent from it has no throughput
+// and no runtime. The (kind, name, bucket) index serves the reads.
+func (store) metricEntries(ctx context.Context, now time.Time, cfg Config, kind string) (at time.Time, entries []metricEntry, ok bool, err error) {
 	ctx = defaultDatabase(ctx)
-	newest, err := db.Table(snapshotsTable).WhereEq("kind", kindBucket).Max[*time.Time](ctx, "bucket")
+	first, last := keptSlots(now, cfg)
+	newest, err := db.Table(snapshotsTable).
+		WhereEq("kind", kindBucket).
+		Where("bucket", ">=", first).
+		Where("bucket", "<=", last).
+		Max[*time.Time](ctx, "bucket")
 	if err != nil || newest == nil {
 		return time.Time{}, nil, false, err
 	}
 	rows, err := db.Table(snapshotsTable).
 		Select("bucket", "name", "throughput", "runtime_ms").
 		WhereEq("kind", kind).
+		Where("bucket", ">=", first).
+		Where("bucket", "<=", last).
 		Get[metricRow](ctx)
 	if err != nil {
 		return time.Time{}, nil, false, err
@@ -262,8 +277,7 @@ type metricPoint struct {
 // reads are ranges of (bucket, kind, name) and (kind, name, bucket).
 func (store) metricSeries(ctx context.Context, now time.Time, cfg Config, kind, name string) (points []metricPoint, found bool, err error) {
 	ctx = defaultDatabase(ctx)
-	last := lastSettledBucket(now)
-	first := last.Add(-time.Duration(cfg.KeepSnapshots-1) * bucketSize)
+	first, last := keptSlots(now, cfg)
 
 	markers, err := db.Table(snapshotsTable).
 		WhereEq("kind", kindBucket).
