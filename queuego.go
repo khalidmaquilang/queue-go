@@ -34,6 +34,10 @@ func New(configure ...func(cfg *Config)) *Package {
 func (p *Package) Register(app *laravel.Registrar) error {
 	app.Services(p)
 	app.Migrations(migrations.All...)
+	app.Listeners(laravel.Listen(onProcessed), laravel.Listen(onFailed))
+	if p.rec == nil {
+		p.rec = store{}
+	}
 	cfg := app.Config()
 	for name, c := range cfg.Queue.Connections {
 		var inner func(ctx context.Context) (queue.Driver, error)
@@ -58,6 +62,12 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	}
 
 	return nil
+}
+
+// Job returns the tracked job with the given id and its attempts, and whether
+// there is one.
+func (p *Package) Job(ctx context.Context, id string) (Job, []Attempt, bool, error) {
+	return store{}.findJob(ctx, id)
 }
 
 func (p *Package) recorder() recorder {

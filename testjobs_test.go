@@ -24,3 +24,10 @@ func (FailsOnce) Handle(ctx context.Context) error {
 
 	return nil
 }
+
+// AlwaysFails is a job that fails its only attempt.
+type AlwaysFails struct{}
+
+func (AlwaysFails) JobOptions() queue.Options { return queue.Options{Tries: 1} }
+
+func (AlwaysFails) Handle(context.Context) error { return errors.New("the job always fails") }
