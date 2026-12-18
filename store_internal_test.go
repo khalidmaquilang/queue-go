@@ -3,6 +3,7 @@ package queuego
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -358,4 +359,196 @@ func TestTrackingFromAnotherDatabasesContextWritesToTheDefaultOne(t *testing.T) 
 		t.Fatal(err)
 	}
 	mustFind(t, ctx, string(id))
+}
+
+func reserve(t *testing.T, ctx context.Context, id string, attempts int) {
+	t.Helper()
+	if err := (store{}).recordReserve(ctx, "database", "default", payloadFor(id), attempts); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func settle(t *testing.T, ctx context.Context, id string) {
+	t.Helper()
+	if err := (store{}).recordSettled(ctx, payloadFor(id)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func failFor(t *testing.T, ctx context.Context, id string) {
+	t.Helper()
+	if err := (store{}).recordFailed(ctx, failedEvent(id)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAPushRecordedAfterTheReservationKeepsTheJobRunning(t *testing.T) {
+	ctx := newStoreContext(t)
+	reserve(t, ctx, "01a", 1)
+	push(t, ctx, "01a", 0)
+
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusRunning)
+	if job.Attempts != 1 || job.ReservedAt == nil {
+		t.Fatalf("a late push reset the running job: %+v", job)
+	}
+}
+
+func TestAPushRecordedAfterTheJobFinishedKeepsItCompleted(t *testing.T) {
+	ctx := newStoreContext(t)
+	push(t, ctx, "01a", 0)
+	reserve(t, ctx, "01a", 1)
+	settle(t, ctx, "01a")
+	push(t, ctx, "01a", 0)
+
+	job, _ := mustFind(t, ctx, "01a")
+	assertStatus(t, job, StatusCompleted)
+	if job.FinishedAt == nil || job.Attempts != 1 {
+		t.Fatalf("a late push reset the completed job: %+v", job)
+	}
+}
+
+func TestAReleaseRecordedAfterTheJobFinishedKeepsItFinished(t *testing.T) {
+	for _, finish := range []struct {
+		name string
+		want Status
+		fn   func(t *testing.T, ctx context.Context, id string)
+	}{
+		{"completed", StatusCompleted, settle},
+		{"failed", StatusFailed, failFor},
+	} {
+		t.Run(finish.name, func(t *testing.T) {
+			ctx := newStoreContext(t)
+			push(t, ctx, "01a", 0)
+			reserve(t, ctx, "01a", 1)
+			finish.fn(t, ctx, "01a")
+			if err := (store{}).recordRelease(ctx, payloadFor("01a"), 0); err != nil {
+				t.Fatal(err)
+			}
+
+			job, _ := mustFind(t, ctx, "01a")
+			assertStatus(t, job, finish.want)
+		})
+	}
+}
+
+func TestAReservationRecordedAfterTheJobFinishedKeepsItFinished(t *testing.T) {
+	for _, finish := range []struct {
+		name string
+		want Status
+		fn   func(t *testing.T, ctx context.Context, id string)
+	}{
+		{"completed", StatusCompleted, settle},
+		{"failed", StatusFailed, failFor},
+	} {
+		t.Run(finish.name, func(t *testing.T) {
+			ctx := newStoreContext(t)
+			push(t, ctx, "01a", 0)
+			reserve(t, ctx, "01a", 1)
+			finish.fn(t, ctx, "01a")
+			reserve(t, ctx, "01a", 2)
+
+			job, _ := mustFind(t, ctx, "01a")
+			assertStatus(t, job, finish.want)
+			if job.Attempts != 1 {
+				t.Fatalf("a late reservation changed the finished job: %+v", job)
+			}
+		})
+	}
+}
+
+func countAttempts(t *testing.T, ctx context.Context) int {
+	t.Helper()
+	n, err := db.Table(attemptsTable).Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return n
+}
+
+func TestAnAttemptOfAnUntrackedJobIsNotRecorded(t *testing.T) {
+	ctx := newStoreContext(t)
+	err := store{}.recordProcessed(ctx, queue.JobProcessed{Job: queue.JobInfo{ID: "untracked", Attempt: 1}, Outcome: queue.Succeeded})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if n := countAttempts(t, ctx); n != 0 {
+		t.Fatalf("there are %d attempts, want none for a job that isn't tracked", n)
+	}
+}
+
+func TestClearingDeletesTheAttemptsOfTheClearedJobs(t *testing.T) {
+	ctx := newStoreContext(t)
+	s := store{}
+	push(t, ctx, "cleared", 0)
+	push(t, ctx, "kept", 0)
+	reserve(t, ctx, "kept", 1)
+	for _, id := range []string{"cleared", "kept"} {
+		err := s.recordProcessed(ctx, queue.JobProcessed{Job: queue.JobInfo{ID: queue.JobID(id), Attempt: 1}, Outcome: queue.Retrying})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := s.recordClear(ctx, "database", "default"); err != nil {
+		t.Fatal(err)
+	}
+
+	ids, err := db.Table(attemptsTable).Pluck[string](ctx, "job_id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 || ids[0] != "kept" {
+		t.Fatalf("the attempts left belong to %v, want only kept's", ids)
+	}
+}
+
+func TestABulkPushRecordsEveryJobInOneGo(t *testing.T) {
+	ctx := newStoreContext(t)
+	reserve(t, ctx, "running", 1)
+	payloads := [][]byte{payloadFor("running"), []byte("unreadable")}
+	for i := range 1001 {
+		payloads = append(payloads, payloadFor(fmt.Sprintf("bulk-%04d", i)))
+	}
+
+	if err := (store{}).recordPushBulk(ctx, "database", "default", payloads); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := db.Table(jobsTable).WhereEq("status", string(StatusPending)).Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1001 {
+		t.Fatalf("%d jobs are pending, want 1001", n)
+	}
+	job, _ := mustFind(t, ctx, "bulk-1000")
+	if job.Name != "app/jobs.Send" || job.Connection != "database" || job.Queue != "default" {
+		t.Fatalf("stored %+v", job)
+	}
+	running, _ := mustFind(t, ctx, "running")
+	assertStatus(t, running, StatusRunning)
+}
+
+func TestTheCompletedListIsOrderedByLastChange(t *testing.T) {
+	client := newStoreClient(t)
+	ctx := client.Context()
+	push(t, ctx, "first", 0)
+	push(t, ctx, "second", 0)
+	settle(t, ctx, "first")
+	client.Travel(time.Minute)
+	settle(t, ctx, "second")
+	if _, err := db.Table(jobsTable).WhereEq("id", "second").Update(ctx, db.Values{"finished_at": nil}); err != nil {
+		t.Fatal(err)
+	}
+
+	jobs, total, err := store{}.listJobs(ctx, []Status{StatusCompleted}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || len(jobs) != 2 || jobs[0].ID != "second" || jobs[1].ID != "first" {
+		t.Fatalf("the completed list is %+v, want second then first", jobs)
+	}
 }

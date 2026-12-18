@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.laravel.com/config"
@@ -39,6 +40,10 @@ func (f *fakeRecorder) record(call recordedCall) error {
 
 func (f *fakeRecorder) recordPush(_ context.Context, connection, queue string, _ []byte, _ time.Duration) error {
 	return f.record(recordedCall{"push", connection, queue})
+}
+
+func (f *fakeRecorder) recordPushBulk(_ context.Context, connection, queue string, _ [][]byte) error {
+	return f.record(recordedCall{"pushBulk", connection, queue})
 }
 
 func (f *fakeRecorder) recordReserve(_ context.Context, connection, queue string, _ []byte, _ int) error {
@@ -253,6 +258,10 @@ func (failingRecorder) recordPush(context.Context, string, string, []byte, time.
 	return errDown
 }
 
+func (failingRecorder) recordPushBulk(context.Context, string, string, [][]byte) error {
+	return errDown
+}
+
 func (failingRecorder) recordReserve(context.Context, string, string, []byte, int) error {
 	return errDown
 }
@@ -266,6 +275,10 @@ func (failingRecorder) recordClear(context.Context, string, string) error { retu
 type panickingRecorder struct{}
 
 func (panickingRecorder) recordPush(context.Context, string, string, []byte, time.Duration) error {
+	panic(errDown)
+}
+
+func (panickingRecorder) recordPushBulk(context.Context, string, string, [][]byte) error {
 	panic(errDown)
 }
 
@@ -412,4 +425,79 @@ func TestAFirstDispatchOnAnotherDatabaseStillUsesTheDefaultOne(t *testing.T) {
 
 	client.Command("queue:work --stop-when-empty").AssertSuccessful()
 	client.AssertDatabaseCount("jobs", 0)
+}
+
+func TestABulkPushIsRecordedOnce(t *testing.T) {
+	client, fake := newTrackedApp(t)
+
+	if _, err := queue.Bulk(client.Context(), Succeeds{}, Succeeds{}, Succeeds{}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.AssertDatabaseCount("jobs", 3)
+	assertCalls(t, fake, "pushBulk")
+}
+
+// hangingRecorder holds every call until its context ends, as a recorder on
+// a database that stopped answering would.
+type hangingRecorder struct{}
+
+func hang(ctx context.Context) error {
+	<-ctx.Done()
+
+	return ctx.Err()
+}
+
+func (hangingRecorder) recordPush(ctx context.Context, _, _ string, _ []byte, _ time.Duration) error {
+	return hang(ctx)
+}
+
+func (hangingRecorder) recordPushBulk(ctx context.Context, _, _ string, _ [][]byte) error {
+	return hang(ctx)
+}
+
+func (hangingRecorder) recordReserve(ctx context.Context, _, _ string, _ []byte, _ int) error {
+	return hang(ctx)
+}
+
+func (hangingRecorder) recordRelease(ctx context.Context, _ []byte, _ time.Duration) error {
+	return hang(ctx)
+}
+
+func (hangingRecorder) recordSettled(ctx context.Context, _ []byte) error { return hang(ctx) }
+
+func (hangingRecorder) recordClear(ctx context.Context, _, _ string) error { return hang(ctx) }
+
+func TestAHangingRecorderIsCutOff(t *testing.T) {
+	logs := captureLogs(t)
+	synctest.Test(t, func(t *testing.T) {
+		reserved := func() queue.Reserved {
+			start := time.Now()
+			job := reserveThroughTheWrapper(t, failableStubJob{}, hangingRecorder{})
+			if took := time.Since(start); took != recordTimeout {
+				t.Fatalf("the reservation took %s, want %s", took, recordTimeout)
+			}
+
+			return job
+		}
+
+		start := time.Now()
+		held, err := reserved().Delete(context.WithoutCancel(t.Context()))
+		if !held || err != nil {
+			t.Fatalf("Delete returned %t, %v, want true, nil", held, err)
+		}
+		if took := time.Since(start); took != 2*recordTimeout {
+			t.Fatalf("the reservation and the deletion took %s, want %s", took, 2*recordTimeout)
+		}
+
+		start = time.Now()
+		swallow(t.Context(), "attempt", hang)
+		if took := time.Since(start); took != recordTimeout {
+			t.Fatalf("a listener's write took %s, want %s", took, recordTimeout)
+		}
+	})
+
+	if n := strings.Count(logs.String(), "error=\"context deadline exceeded\""); n != 3 {
+		t.Errorf("the logs report %d writes that ran out of time, want 3:\n%s", n, logs)
+	}
 }

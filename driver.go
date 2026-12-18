@@ -2,9 +2,7 @@ package queuego
 
 import (
 	"context"
-	"fmt"
 	"io"
-	"log/slog"
 	"time"
 
 	"go.laravel.com/queue"
@@ -14,6 +12,7 @@ import (
 // the driver logs the error and carries on.
 type recorder interface {
 	recordPush(ctx context.Context, connection, queue string, payload []byte, delay time.Duration) error
+	recordPushBulk(ctx context.Context, connection, queue string, payloads [][]byte) error
 	recordReserve(ctx context.Context, connection, queue string, payload []byte, attempts int) error
 	recordRelease(ctx context.Context, payload []byte, delay time.Duration) error
 	recordSettled(ctx context.Context, payload []byte) error
@@ -25,6 +24,8 @@ type noRecorder struct{}
 func (noRecorder) recordPush(context.Context, string, string, []byte, time.Duration) error {
 	return nil
 }
+
+func (noRecorder) recordPushBulk(context.Context, string, string, [][]byte) error { return nil }
 
 func (noRecorder) recordReserve(context.Context, string, string, []byte, int) error { return nil }
 
@@ -132,7 +133,7 @@ func (t *tracked) Push(ctx context.Context, queue string, payload []byte, delay 
 	if err := inner.Push(ctx, queue, payload, delay); err != nil {
 		return err
 	}
-	t.record(ctx, "push", func(r recorder) error {
+	t.record(ctx, "push", func(ctx context.Context, r recorder) error {
 		return r.recordPush(ctx, t.connection, queue, payload, delay)
 	})
 
@@ -148,7 +149,7 @@ func (t *tracked) Reserve(ctx context.Context, queues []string) (queue.Reserved,
 	if job == nil || err != nil {
 		return job, err
 	}
-	t.record(ctx, "reservation", func(r recorder) error {
+	t.record(ctx, "reservation", func(ctx context.Context, r recorder) error {
 		return r.recordReserve(ctx, t.connection, job.Queue(), job.Payload(), job.Attempts())
 	})
 
@@ -169,24 +170,16 @@ func (t *tracked) Clear(ctx context.Context, queue string) (int64, error) {
 	if err != nil {
 		return cleared, err
 	}
-	t.record(ctx, "clear", func(r recorder) error {
+	t.record(ctx, "clear", func(ctx context.Context, r recorder) error {
 		return r.recordClear(ctx, t.connection, queue)
 	})
 
 	return cleared, nil
 }
 
-// record hands the recorder one event. Tracking must never break the queue,
-// so a recorder that fails or panics is only logged.
-func (t *tracked) record(ctx context.Context, what string, call func(r recorder) error) {
-	defer func() {
-		if r := recover(); r != nil {
-			slog.ErrorContext(ctx, "queuego couldn't record a job's "+what, "error", fmt.Errorf("panic: %v", r))
-		}
-	}()
-	if err := call(t.rec(ctx)); err != nil {
-		slog.ErrorContext(ctx, "queuego couldn't record a job's "+what, "error", err)
-	}
+// record hands the recorder one event.
+func (t *tracked) record(ctx context.Context, what string, call func(ctx context.Context, r recorder) error) {
+	swallow(ctx, what, func(ctx context.Context) error { return call(ctx, t.rec(ctx)) })
 }
 
 // bulkPusher is used only when the inner driver is a queue.BulkPusher.
@@ -200,11 +193,9 @@ func (b bulkPusher) PushBulk(ctx context.Context, name string, payloads [][]byte
 	if err := inner.(queue.BulkPusher).PushBulk(ctx, name, payloads); err != nil {
 		return err
 	}
-	for _, payload := range payloads {
-		b.t.record(ctx, "push", func(r recorder) error {
-			return r.recordPush(ctx, b.t.connection, name, payload, 0)
-		})
-	}
+	b.t.record(ctx, "push", func(ctx context.Context, r recorder) error {
+		return r.recordPushBulk(ctx, b.t.connection, name, payloads)
+	})
 
 	return nil
 }
@@ -230,7 +221,7 @@ type trackedJob struct {
 func (j *trackedJob) Release(ctx context.Context, delay time.Duration) (bool, error) {
 	held, err := j.Reserved.Release(ctx, delay)
 	if held && err == nil {
-		j.t.record(ctx, "release", func(r recorder) error {
+		j.t.record(ctx, "release", func(ctx context.Context, r recorder) error {
 			return r.recordRelease(ctx, j.Payload(), delay)
 		})
 	}
@@ -248,7 +239,7 @@ func (j *trackedJob) Delete(ctx context.Context) (bool, error) {
 }
 
 func (j *trackedJob) settled(ctx context.Context) {
-	j.t.record(ctx, "settlement", func(r recorder) error {
+	j.t.record(ctx, "settlement", func(ctx context.Context, r recorder) error {
 		return r.recordSettled(ctx, j.Payload())
 	})
 }

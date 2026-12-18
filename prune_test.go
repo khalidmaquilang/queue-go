@@ -19,8 +19,6 @@ func TestPruneRemovesOldRowsAndKeepsRecentOnes(t *testing.T) {
 		row["status"] = string(status)
 		if status == StatusCompleted || status == StatusFailed {
 			row["finished_at"] = now.Add(-age)
-			// A finished job's last change says nothing about its age.
-			row["updated_at"] = now.Add(-100 * 24 * time.Hour)
 		}
 		if _, err := db.Table(jobsTable).Upsert(ctx, []db.Values{row}, []string{"id"}, nil); err != nil {
 			t.Fatal(err)
@@ -39,13 +37,22 @@ func TestPruneRemovesOldRowsAndKeepsRecentOnes(t *testing.T) {
 	seed("delayed-old", StatusDelayed, 8*24*time.Hour)
 	seed("running-old", StatusRunning, 8*24*time.Hour)
 	seed("running-new", StatusRunning, 6*24*time.Hour)
+	seed("unfinished-completed-old", StatusCompleted, 61*time.Minute)
+	if _, err := db.Table(jobsTable).WhereEq("id", "unfinished-completed-old").Update(ctx, db.Values{"finished_at": nil}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table(attemptsTable).Insert(ctx, db.Values{
+		"job_id": "orphan", "number": 1, "started_at": now, "duration_ms": 1, "outcome": "succeeded", "error": "",
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	deleted, err := From(ctx).Prune(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if deleted != 5 {
-		t.Fatalf("deleted %d jobs, want 5", deleted)
+	if deleted != 6 {
+		t.Fatalf("deleted %d jobs, want 6", deleted)
 	}
 
 	wantKept := []string{"completed-new", "failed-new", "running-new"}

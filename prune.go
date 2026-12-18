@@ -18,30 +18,27 @@ func (p *Package) Prune(ctx context.Context) (int64, error) {
 
 func (store) prune(ctx context.Context, now time.Time, cfg Config) (int64, error) {
 	ctx = defaultDatabase(ctx)
-	expired := func(q *db.Query) *db.Query {
-		return q.
-			WhereGroup(func(q *db.Query) *db.Query {
-				return q.WhereEq("status", string(StatusCompleted)).WhereLt("finished_at", now.Add(-cfg.KeepCompleted))
-			}).
-			OrWhereGroup(func(q *db.Query) *db.Query {
-				return q.WhereEq("status", string(StatusFailed)).WhereLt("finished_at", now.Add(-cfg.KeepFailed))
-			}).
-			OrWhereGroup(func(q *db.Query) *db.Query {
-				return q.
-					WhereIn("status", []string{string(StatusPending), string(StatusDelayed), string(StatusRunning)}).
-					WhereLt("updated_at", now.Add(-cfg.KeepStale))
-			})
-	}
-
-	// Attempts go first, so an interruption leaves jobs without attempts
-	// rather than attempts without jobs.
-	if _, err := db.Table(attemptsTable).
-		WhereIn("job_id", expired(db.Table(jobsTable).Select("id"))).
-		Delete(ctx); err != nil {
+	deleted, err := db.Table(jobsTable).
+		WhereGroup(func(q *db.Query) *db.Query {
+			return q.WhereEq("status", string(StatusCompleted)).WhereLt("updated_at", now.Add(-cfg.KeepCompleted))
+		}).
+		OrWhereGroup(func(q *db.Query) *db.Query {
+			return q.WhereEq("status", string(StatusFailed)).WhereLt("updated_at", now.Add(-cfg.KeepFailed))
+		}).
+		OrWhereGroup(func(q *db.Query) *db.Query {
+			return q.
+				WhereIn("status", []string{string(StatusPending), string(StatusDelayed), string(StatusRunning)}).
+				WhereLt("updated_at", now.Add(-cfg.KeepStale))
+		}).
+		Delete(ctx)
+	if err != nil {
 		return 0, err
 	}
 
-	return expired(db.Table(jobsTable)).Delete(ctx)
+	// This also catches attempts left by an interrupted prune or clear.
+	_, err = db.Table(attemptsTable).WhereNotIn("job_id", db.Table(jobsTable).Select("id")).Delete(ctx)
+
+	return deleted, err
 }
 
 type pruneCommand struct{ pkg *Package }

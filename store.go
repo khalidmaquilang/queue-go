@@ -2,6 +2,8 @@ package queuego
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 
 	"go.laravel.com/date"
@@ -66,9 +68,56 @@ func (store) recordPush(ctx context.Context, connection, queue string, payload [
 	row := newRow(p, connection, queue, now)
 	row["status"], row["available_at"] = waiting(now, delay)
 
-	_, err := db.Table(jobsTable).Upsert(ctx, []db.Values{row}, []string{"id"}, nil)
+	return upsertPushed(ctx, []db.Values{row})
+}
+
+// bulkRows is how many jobs one statement of a bulk push writes.
+const bulkRows = 500
+
+func (store) recordPushBulk(ctx context.Context, connection, queue string, payloads [][]byte) error {
+	ctx = defaultDatabase(ctx)
+	now := date.Now(ctx)
+	rows := make([]db.Values, 0, len(payloads))
+	for _, payload := range payloads {
+		if p, ok := parsePayload(payload); ok {
+			rows = append(rows, newRow(p, connection, queue, now))
+		}
+	}
+	for chunk := range slices.Chunk(rows, bulkRows) {
+		if err := upsertPushed(ctx, chunk); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// upsertPushed writes pushed jobs. A push can be recorded after the worker
+// took the job, or after it finished, so an existing row is overwritten only
+// while it waits, or once it failed: a retried job reuses its ID.
+func upsertPushed(ctx context.Context, rows []db.Values) error {
+	set := db.Values{}
+	for column := range rows[0] {
+		if column != "id" {
+			set[column] = ifStatus(column, db.Excluded(column), StatusPending, StatusDelayed, StatusFailed)
+		}
+	}
+	_, err := db.Table(jobsTable).UpsertSet(ctx, rows, []string{"id"}, set)
 
 	return err
+}
+
+// ifStatus is the SQL that an upsert sets column to: value when the existing
+// row has one of the statuses, and the column's own value otherwise.
+func ifStatus(column string, value any, statuses ...Status) db.Expr {
+	args := make([]any, 0, len(statuses)+1)
+	for _, s := range statuses {
+		args = append(args, string(s))
+	}
+	args = append(args, value)
+	in := strings.TrimSuffix(strings.Repeat("?, ", len(statuses)), ", ")
+
+	return db.Raw("case when "+jobsTable+".status in ("+in+") then ? else "+jobsTable+"."+column+" end", args...)
 }
 
 func (store) recordReserve(ctx context.Context, connection, queue string, payload []byte, attempts int) error {
@@ -83,11 +132,13 @@ func (store) recordReserve(ctx context.Context, connection, queue string, payloa
 	row["attempts"] = attempts
 	row["reserved_at"] = now
 
+	// A reservation recorded after the job finished leaves it finished.
+	unfinished := []Status{StatusPending, StatusDelayed, StatusRunning}
 	_, err := db.Table(jobsTable).UpsertSet(ctx, []db.Values{row}, []string{"id"}, db.Values{
-		"status":      db.Excluded("status"),
-		"attempts":    db.Excluded("attempts"),
-		"reserved_at": db.Raw("coalesce(queue_go_jobs.reserved_at, ?)", db.Excluded("reserved_at")),
-		"updated_at":  db.Excluded("updated_at"),
+		"status":      ifStatus("status", db.Excluded("status"), unfinished...),
+		"attempts":    ifStatus("attempts", db.Excluded("attempts"), unfinished...),
+		"reserved_at": ifStatus("reserved_at", db.Raw("coalesce("+jobsTable+".reserved_at, ?)", db.Excluded("reserved_at")), unfinished...),
+		"updated_at":  ifStatus("updated_at", db.Excluded("updated_at"), unfinished...),
 	})
 
 	return err
@@ -102,11 +153,15 @@ func (store) recordRelease(ctx context.Context, payload []byte, delay time.Durat
 	now := date.Now(ctx)
 	status, availableAt := waiting(now, delay)
 
-	_, err := db.Table(jobsTable).WhereEq("id", p.ID).Update(ctx, db.Values{
-		"status":       status,
-		"available_at": availableAt,
-		"updated_at":   now,
-	})
+	// Another worker may have finished the job since this one released it.
+	_, err := db.Table(jobsTable).
+		WhereEq("id", p.ID).
+		WhereNotIn("status", []string{string(StatusCompleted), string(StatusFailed)}).
+		Update(ctx, db.Values{
+			"status":       status,
+			"available_at": availableAt,
+			"updated_at":   now,
+		})
 
 	return err
 }
@@ -121,11 +176,17 @@ func (store) recordSettled(ctx context.Context, payload []byte) error {
 }
 
 func (store) recordClear(ctx context.Context, connection, queue string) error {
-	_, err := db.Table(jobsTable).
-		WhereEq("connection", connection).
-		WhereEq("queue", queue).
-		WhereIn("status", []string{string(StatusPending), string(StatusDelayed)}).
-		Delete(defaultDatabase(ctx))
+	ctx = defaultDatabase(ctx)
+	cleared := func(q *db.Query) *db.Query {
+		return q.
+			WhereEq("connection", connection).
+			WhereEq("queue", queue).
+			WhereIn("status", []string{string(StatusPending), string(StatusDelayed)})
+	}
+	if _, err := db.Table(attemptsTable).WhereIn("job_id", cleared(db.Table(jobsTable).Select("id"))).Delete(ctx); err != nil {
+		return err
+	}
+	_, err := cleared(db.Table(jobsTable)).Delete(ctx)
 
 	return err
 }
@@ -137,12 +198,17 @@ func (store) recordProcessed(ctx context.Context, e queue.JobProcessed) error {
 	if id == "" {
 		return nil
 	}
+	// The listeners hear every job on every connection, tracked or not.
+	tracked, err := db.Table(jobsTable).WhereEq("id", id).Exists(ctx)
+	if err != nil || !tracked {
+		return err
+	}
 	var message string
 	if e.Err != nil {
 		message = e.Err.Error()
 	}
 
-	err := db.Table(attemptsTable).Insert(ctx, db.Values{
+	err = db.Table(attemptsTable).Insert(ctx, db.Values{
 		"job_id":      id,
 		"number":      e.Job.Attempt,
 		"started_at":  now.Add(-e.Duration),
@@ -281,7 +347,7 @@ func fail(ctx context.Context, id, message string) error {
 const perPage = 50
 
 // listJobs returns one page of the jobs with any of the statuses and how many
-// such jobs there are. Finished jobs come newest finish first, the others
+// such jobs there are. Finished jobs come newest change first, the others
 // newest dispatch first.
 func (store) listJobs(ctx context.Context, statuses []Status, page int) ([]Job, int64, error) {
 	ctx = defaultDatabase(ctx)
@@ -297,7 +363,7 @@ func (store) listJobs(ctx context.Context, statuses []Status, page int) ([]Job, 
 	}
 	order := "dispatched_at"
 	if len(statuses) > 0 && (statuses[0] == StatusCompleted || statuses[0] == StatusFailed) {
-		order = "finished_at"
+		order = "updated_at"
 	}
 	jobs, err := q.OrderByDesc(order).OrderByDesc("id").ForPage(page, perPage).Get[Job](ctx)
 
