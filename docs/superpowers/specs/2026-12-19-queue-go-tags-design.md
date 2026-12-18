@@ -1,7 +1,7 @@
 # queue-go: tags and silencing (project 3 of 4, slice 3 of 3)
 
 Date: 2026-12-19
-Status: awaiting approval
+Status: approved
 
 ## Intent
 
