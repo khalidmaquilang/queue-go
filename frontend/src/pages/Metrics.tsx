@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { getMetrics, type MetricKind } from '../api';
-import { cell, duration, Empty, ErrorNotice, Loading, Section, shortName, Table, Time } from '../components';
+import { cell, dash, duration, Empty, ErrorNotice, Loading, Section, shortName, Table, Time } from '../components';
 import { usePolling } from '../usePolling';
 
 const tabs: { kind: MetricKind; href: string; label: string }[] = [
@@ -50,7 +50,7 @@ export function Metrics({ kind }: { kind: MetricKind }) {
 					<Empty>Graphs need completed jobs to be kept for at least 10 minutes (QUEUE_GO_KEEP_COMPLETED).</Empty>
 				</div>
 			)}
-			{data && data.snapshot_at === null && <Empty>No snapshots yet. Graphs need the scheduler running, or run queue-go:snapshot.</Empty>}
+			{data && data.graphs_available && data.snapshot_at === null && <Empty>No snapshots yet. Graphs need the scheduler running, or run queue-go:snapshot.</Empty>}
 			{data && data.snapshot_at !== null && (
 				<>
 					<p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
@@ -59,7 +59,7 @@ export function Metrics({ kind }: { kind: MetricKind }) {
 					{data.entries.length === 0 ? (
 						<Empty>No {kind} in the kept snapshots</Empty>
 					) : (
-						<Table head={[kind === 'jobs' ? 'Job' : 'Queue', 'Throughput', 'Runtime']}>
+						<Table head={[kind === 'jobs' ? 'Job' : 'Queue', 'Throughput (per 5 min)', 'Runtime']}>
 							{data.entries.map((entry) => (
 								<tr key={entry.name} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
 									<td className={cell}>
@@ -69,7 +69,7 @@ export function Metrics({ kind }: { kind: MetricKind }) {
 									</td>
 									<td className={`${cell} tabular-nums`}>{entry.throughput.toLocaleString()}</td>
 									<td className={`${cell} whitespace-nowrap tabular-nums`}>
-										{entry.runtime_ms === null ? <span className="text-slate-400 dark:text-slate-500">—</span> : duration(entry.runtime_ms)}
+										{entry.runtime_ms === null ? dash : duration(entry.runtime_ms)}
 									</td>
 								</tr>
 							))}

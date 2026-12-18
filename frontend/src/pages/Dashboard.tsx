@@ -1,10 +1,8 @@
 import type { ReactNode } from 'react';
 import { getQueues, getStats, type Queue, type QueueLeader, type Stats } from '../api';
-import { cell, duration, Empty, ErrorNotice, Loading, Section, Table, Time } from '../components';
+import { cell, dash, duration, Empty, ErrorNotice, Loading, Section, Table, Time } from '../components';
 import { usePolling } from '../usePolling';
 import { Failed } from './Failed';
-
-const dash = <span className="text-slate-400 dark:text-slate-500">—</span>;
 
 // past reads a period in the largest unit that divides it exactly, so the
 // label never rounds the window the count was taken over.
@@ -27,7 +25,10 @@ function Tile({ label, note, children }: { label: string; note?: ReactNode; chil
 function Leader({ leader, children }: { leader: QueueLeader; children: ReactNode }) {
 	return (
 		<span title={`${leader.connection}:${leader.queue}`}>
-			<span className="font-mono text-base font-medium text-slate-600 dark:text-slate-300">{leader.queue}</span> {children}
+			<span className="font-mono text-base font-medium text-slate-600 dark:text-slate-300">
+				{leader.connection}:{leader.queue}
+			</span>{' '}
+			{children}
 		</span>
 	);
 }
@@ -61,7 +62,9 @@ function Tiles({ stats, queues }: { stats: Stats | null; queues: Queue[] | null 
 				{stats?.max_runtime ? <Leader leader={stats.max_runtime}>{duration(stats.max_runtime.runtime_ms)}</Leader> : dash}
 			</Tile>
 			<Tile label="Max throughput" note={asOf}>
-				{stats?.max_throughput ? <Leader leader={stats.max_throughput}>{stats.max_throughput.throughput.toLocaleString()}</Leader> : dash}
+				{stats?.max_throughput ? <Leader leader={stats.max_throughput}>
+						{stats.max_throughput.throughput.toLocaleString()} <span className="text-sm font-normal text-slate-500 dark:text-slate-400">per 5 min</span>
+					</Leader> : dash}
 			</Tile>
 		</div>
 	);
@@ -69,7 +72,7 @@ function Tiles({ stats, queues }: { stats: Stats | null; queues: Queue[] | null 
 
 export function Dashboard() {
 	const { data, error } = usePolling(getQueues, 3000);
-	const { data: stats, error: statsError } = usePolling(getStats, 3000);
+	const { data: stats, error: statsError } = usePolling(getStats, 10_000);
 
 	return (
 		<>
