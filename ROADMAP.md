@@ -1,0 +1,106 @@
+# Roadmap
+
+`queue-go` aims to do for Laravel for Go what Horizon does for Laravel PHP.
+That is four projects, built in order. Each one is usable before the next
+starts, and each gets its own design before any code is written.
+
+| # | Project | Status |
+| --- | --- | --- |
+| 1 | Job tracking and dashboard | Merged ([#1](https://github.com/khalidmaquilang/queue-go/pull/1)), not yet released |
+| 2 | Statistics | Next |
+| 3 | Tags, batches and alerts | Planned |
+| 4 | Supervisors | Planned |
+
+Projects 2 to 4 are scope outlines, not designs. Details will change when
+each one is designed.
+
+## 1. Job tracking and dashboard
+
+Status: merged to `main`, not yet released.
+
+- Every job on a `database` or `redis` queue connection is tracked from
+  dispatch to finish; `queuego.Track` covers SQS, Laravel Cloud and custom
+  drivers.
+- Dashboard with queue counts, pending and completed lists, job detail
+  with every attempt, and failed jobs with retry, delete and retry all.
+- Access check: local only by default, `Authorize` elsewhere.
+- Trimming with `queue-go:prune`, scheduled hourly.
+
+### Before the first release (v0.1.0)
+
+- [x] Merge pull request #1.
+- [ ] Click through the dashboard in a browser after the final fixes:
+      Outcome column, read-only failed rows, polling, Retry all.
+- [ ] Run the test suite against PostgreSQL in CI.
+- [ ] Run the test suite against MySQL and MariaDB, then list the
+      supported databases in the README.
+- [ ] Run the Redis queue test in CI (it skips without `REDIS_URL`).
+- [ ] Tag `v0.1.0`. After this the migration is frozen: schema changes
+      ship as new migrations.
+
+### Known gaps to close
+
+- The Failed screen loads the whole `failed_jobs` table on each refresh.
+  Read it a page at a time.
+- A dashboard request that never returns stops that screen refreshing.
+  Add a request timeout.
+- If the write that marks a job failed is lost, a later retry can leave
+  the job showing as completed.
+- Behind a TLS proxy the application does not trust, the dashboard's
+  assets are linked over `http://` and the page stays blank. Document the
+  trusted-proxy setting, or link assets with relative URLs.
+- Finding the application's default database relies on framework
+  behaviour, not a public API. Ask the framework for an accessor.
+
+## 2. Statistics
+
+Status: next. Depends on project 1.
+
+- Dashboard tiles: jobs per minute, jobs in the past hour, failed jobs in
+  the past 7 days, longest wait, longest runtime.
+- Throughput and runtime graphs, per job type and per queue.
+- Periodic snapshots. Completed jobs are kept for an hour, so anything
+  longer needs its own roll-up of the tracked data.
+
+Open questions for the design:
+
+- How far back the graphs go, and at what resolution.
+- Which numbers matter day to day, and which are noise.
+- Where snapshots are stored and how they are trimmed.
+
+## 3. Tags, batches and alerts
+
+Status: planned. Depends on project 1; alerts on wait time are better
+with project 2.
+
+- Tag jobs, filter by tag, and monitor a tag.
+- Batches screen: progress, failures, retry and cancel, using the
+  framework's batch store.
+- Silence noisy job types so they stay out of the completed list.
+- Notify when a queue's wait passes a threshold.
+
+Open questions for the design:
+
+- How a job declares its tags, given the driver only sees the stored
+  payload.
+- Which notification channels to support first.
+
+## 4. Supervisors
+
+Status: planned. Depends on projects 1 and 2 (balancing reads queue load).
+
+- One command in place of `queue:work`, with worker pools defined in code.
+- Balancing between queues by load. A Go worker runs jobs concurrently in
+  one process, so this adjusts concurrency per queue, not process counts.
+- Pause, continue and terminate from the command line and the dashboard.
+- Supervisor and worker status on the dashboard.
+
+Open questions for the design:
+
+- How pools on several machines coordinate.
+- How this sits beside Laravel Cloud, which scales workers itself.
+
+## Not planned
+
+- Realtime push over websockets. The dashboard polls.
+- Managing queues of applications other than the one it is installed in.

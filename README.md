@@ -137,7 +137,7 @@ The wrapped driver keeps exactly the optional interfaces of the driver inside it
 - Deleting a failed job (from the dashboard, `queue:forget` or `queue:flush`) removes it from your failed-jobs table and from the Failed screen. Its tracked record stays until it is pruned, reachable only by its detail URL (`#/jobs/<id>`).
 - The JSON API under `/<path>/api` serves the dashboard. It is internal and may change in any release.
 - Databases: developed and tested on SQLite and PostgreSQL. MySQL and MariaDB are not yet verified.
-- This release has no statistics, tags, batch screen or worker supervision yet. They are planned.
+- This release has no statistics, tags, batch screen or worker supervision yet. See the [roadmap](ROADMAP.md).
 
 ### Rebuilding the dashboard
 
