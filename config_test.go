@@ -15,7 +15,7 @@ import (
 func TestConfigDefaults(t *testing.T) {
 	cfg := queuego.From(newApp(t).Context()).Config()
 
-	if cfg.Path != "queue-go" || cfg.KeepCompleted != time.Hour || cfg.KeepFailed != 7*24*time.Hour || cfg.KeepStale != 7*24*time.Hour || cfg.Authorize != nil {
+	if cfg.Path != "queue-go" || cfg.KeepCompleted != time.Hour || cfg.KeepFailed != 7*24*time.Hour || cfg.KeepStale != 7*24*time.Hour || cfg.KeepSnapshots != 24 || cfg.Authorize != nil {
 		t.Fatalf("defaults are %+v", cfg)
 	}
 }
@@ -24,10 +24,11 @@ func TestConfigReadsTheEnvironment(t *testing.T) {
 	client := newApp(t, laraveltest.Env(map[string]string{
 		"QUEUE_GO_PATH":           "/admin/queues/",
 		"QUEUE_GO_KEEP_COMPLETED": "5",
+		"QUEUE_GO_KEEP_SNAPSHOTS": "6",
 	}))
 
 	cfg := queuego.From(client.Context()).Config()
-	if cfg.Path != "admin/queues" || cfg.KeepCompleted != 5*time.Minute {
+	if cfg.Path != "admin/queues" || cfg.KeepCompleted != 5*time.Minute || cfg.KeepSnapshots != 6 {
 		t.Fatalf("settings are %+v", cfg)
 	}
 }
@@ -53,13 +54,16 @@ func TestABadSettingStopsTheApplication(t *testing.T) {
 	tests := map[string]struct {
 		name, value string
 	}{
-		"slash only":        {"QUEUE_GO_PATH", "/"},
-		"whitespace":        {"QUEUE_GO_PATH", "a b"},
-		"zero completed":    {"QUEUE_GO_KEEP_COMPLETED", "0"},
-		"negative failed":   {"QUEUE_GO_KEEP_FAILED", "-1"},
-		"zero stale":        {"QUEUE_GO_KEEP_STALE", "0"},
-		"not a number":      {"QUEUE_GO_KEEP_COMPLETED", "soon"},
-		"not a number, too": {"QUEUE_GO_KEEP_STALE", "1.5"},
+		"slash only":             {"QUEUE_GO_PATH", "/"},
+		"whitespace":             {"QUEUE_GO_PATH", "a b"},
+		"zero completed":         {"QUEUE_GO_KEEP_COMPLETED", "0"},
+		"negative failed":        {"QUEUE_GO_KEEP_FAILED", "-1"},
+		"zero stale":             {"QUEUE_GO_KEEP_STALE", "0"},
+		"not a number":           {"QUEUE_GO_KEEP_COMPLETED", "soon"},
+		"not a number, too":      {"QUEUE_GO_KEEP_STALE", "1.5"},
+		"zero snapshots":         {"QUEUE_GO_KEEP_SNAPSHOTS", "0"},
+		"negative snapshots":     {"QUEUE_GO_KEEP_SNAPSHOTS", "-1"},
+		"snapshots not a number": {"QUEUE_GO_KEEP_SNAPSHOTS", "abc"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

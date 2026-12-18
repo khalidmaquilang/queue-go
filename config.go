@@ -24,6 +24,9 @@ type Config struct {
 	// KeepStale is how long jobs that never finished are kept, counted from
 	// their last change. QUEUE_GO_KEEP_STALE sets it, in minutes.
 	KeepStale time.Duration
+	// KeepSnapshots is how many five-minute buckets of statistics are kept.
+	// QUEUE_GO_KEEP_SNAPSHOTS sets it.
+	KeepSnapshots int
 	// Authorize decides who may see the dashboard. Nil lets everyone in
 	// when the application runs in the local environment, and no one
 	// elsewhere.
@@ -36,6 +39,7 @@ func readConfig(env *config.Env, configure []func(cfg *Config)) (Config, error) 
 		KeepCompleted: minutes(env, "QUEUE_GO_KEEP_COMPLETED", 60),
 		KeepFailed:    minutes(env, "QUEUE_GO_KEEP_FAILED", 7*24*60),
 		KeepStale:     minutes(env, "QUEUE_GO_KEEP_STALE", 7*24*60),
+		KeepSnapshots: env.Int("QUEUE_GO_KEEP_SNAPSHOTS", 24),
 	}
 	for _, fn := range configure {
 		fn(&cfg)
@@ -64,6 +68,9 @@ func (c Config) validate() error {
 		if d.value <= 0 {
 			return fmt.Errorf("%s must be more than zero minutes", d.name)
 		}
+	}
+	if c.KeepSnapshots < 1 {
+		return fmt.Errorf("QUEUE_GO_KEEP_SNAPSHOTS must be at least 1")
 	}
 
 	return nil

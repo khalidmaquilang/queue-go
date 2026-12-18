@@ -11,6 +11,7 @@ import (
 // All is every migration the package ships.
 var All = []db.Migration{
 	{Name: "2026_12_19_000000_create_queue_go_tables", Run: createTables},
+	{Name: "2026_12_20_000000_create_queue_go_snapshots_table", Run: createSnapshotsTable},
 }
 
 func createTables(ctx context.Context) error {
@@ -48,5 +49,18 @@ func createTables(ctx context.Context) error {
 		table.LongText("error").Default("")
 
 		table.Index("job_id")
+	})
+}
+
+func createSnapshotsTable(ctx context.Context) error {
+	return schema.Create(ctx, "queue_go_snapshots", func(table *schema.Blueprint) {
+		table.Timestamp("bucket")
+		table.String("kind")
+		table.String("name")
+		table.Integer("throughput").Default(0)
+		table.BigInteger("runtime_ms").Nullable()
+
+		table.Unique("bucket", "kind", "name")
+		table.Index("kind", "name", "bucket")
 	})
 }

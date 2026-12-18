@@ -1,0 +1,197 @@
+package queuego
+
+import (
+	"context"
+	"math"
+	"slices"
+	"time"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+)
+
+const (
+	bucketSize = 5 * time.Minute
+	// settleLag is how long a bucket waits after it ends before it is
+	// recorded, so the jobs that finished in its last moments are counted.
+	settleLag      = 30 * time.Second
+	graphsNeedKept = 10 * time.Minute
+	kindBucket     = "bucket"
+	kindJob        = "job"
+	kindQueue      = "queue"
+	snapshotsTable = "queue_go_snapshots"
+)
+
+func bucketStart(t time.Time) time.Time {
+	return t.UTC().Truncate(bucketSize)
+}
+
+func queueName(connection, queue string) string {
+	return connection + ":" + queue
+}
+
+// lastSettledBucket is the newest bucket that ended at least settleLag ago.
+func lastSettledBucket(now time.Time) time.Time {
+	return bucketStart(now.Add(-settleLag - bucketSize))
+}
+
+// Snapshot records the statistics of each settled bucket that isn't recorded
+// yet, trims the oldest, and returns how many buckets it recorded.
+func (p *Package) Snapshot(ctx context.Context) (int, error) {
+	now := date.Now(ctx)
+	s := store{}
+	buckets, err := s.dueBuckets(ctx, now, p.config)
+	if err != nil {
+		return 0, err
+	}
+	recorded := 0
+	for _, b := range buckets {
+		ok, err := s.recordBucket(ctx, b)
+		if err != nil {
+			return recorded, err
+		}
+		if ok {
+			recorded++
+		}
+	}
+
+	return recorded, s.trimSnapshots(ctx, now, p.config.KeepSnapshots)
+}
+
+// dueBuckets returns the settled buckets, oldest first, that aren't recorded
+// yet and whose jobs the prune hasn't started deleting.
+func (store) dueBuckets(ctx context.Context, now time.Time, cfg Config) ([]time.Time, error) {
+	last := lastSettledBucket(now)
+	oldest := now.Add(-cfg.KeepCompleted)
+	var candidates []time.Time
+	for b, i := last, 0; i < cfg.KeepSnapshots && !b.Before(oldest); b, i = b.Add(-bucketSize), i+1 {
+		candidates = append(candidates, b)
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	slices.Reverse(candidates)
+
+	recorded, err := db.Table(snapshotsTable).
+		WhereEq("kind", kindBucket).
+		Where("bucket", ">=", candidates[0]).
+		Pluck[time.Time](defaultDatabase(ctx), "bucket")
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(candidates, func(b time.Time) bool {
+		return slices.ContainsFunc(recorded, b.Equal)
+	}), nil
+}
+
+// recordBucket records the jobs that completed in the bucket, unless the
+// bucket was recorded already.
+func (store) recordBucket(ctx context.Context, bucket time.Time) (bool, error) {
+	recorded := false
+	err := db.Transaction(defaultDatabase(ctx), func(ctx context.Context) error {
+		// Of two concurrent runs, only the one whose marker goes in records.
+		inserted, err := db.Table(snapshotsTable).InsertOrIgnore(ctx, db.Values{
+			"bucket": bucket, "kind": kindBucket, "name": "", "throughput": 0, "runtime_ms": nil,
+		})
+		if err != nil || inserted == 0 {
+			return err
+		}
+		recorded = true
+
+		rows, err := summarise(ctx, bucket)
+		if err != nil {
+			return err
+		}
+		for chunk := range slices.Chunk(rows, bulkRows) {
+			if err := db.Table(snapshotsTable).Insert(ctx, chunk...); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+
+	return recorded, nil
+}
+
+// summarise returns a job row per job name and a queue row per connection and
+// queue for the jobs that completed in the bucket.
+func summarise(ctx context.Context, bucket time.Time) ([]db.Values, error) {
+	jobs, err := db.Table(jobsTable).
+		Select("id", "name", "connection", "queue").
+		WhereEq("status", string(StatusCompleted)).
+		Where("updated_at", ">=", bucket).
+		WhereLt("updated_at", bucket.Add(bucketSize)).
+		OrderBy("id").
+		Get[struct{ ID, Name, Connection, Queue string }](ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// A bucket holds five minutes of jobs, so their last attempts are read
+	// in chunks of ids rather than ranked in SQL that differs per database.
+	durations := make(map[string]int64, len(jobs))
+	for chunk := range slices.Chunk(jobs, bulkRows) {
+		ids := make([]string, len(chunk))
+		for i, j := range chunk {
+			ids[i] = j.ID
+		}
+		attempts, err := attemptsOf(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range attempts {
+			durations[a.JobID] = a.Duration.Milliseconds()
+		}
+	}
+
+	type key struct{ kind, name string }
+	type total struct {
+		count, timed, ms int64
+	}
+	totals := map[key]*total{}
+	var order []key
+	add := func(k key, id string) {
+		t, ok := totals[k]
+		if !ok {
+			t = &total{}
+			totals[k] = t
+			order = append(order, k)
+		}
+		t.count++
+		if ms, ok := durations[id]; ok {
+			t.timed++
+			t.ms += ms
+		}
+	}
+	for _, j := range jobs {
+		add(key{kindJob, j.Name}, j.ID)
+		add(key{kindQueue, queueName(j.Connection, j.Queue)}, j.ID)
+	}
+
+	rows := make([]db.Values, 0, len(order))
+	for _, k := range order {
+		t := totals[k]
+		var runtime any
+		if t.timed > 0 {
+			runtime = int64(math.Round(float64(t.ms) / float64(t.timed)))
+		}
+		rows = append(rows, db.Values{
+			"bucket": bucket, "kind": k.kind, "name": k.name, "throughput": t.count, "runtime_ms": runtime,
+		})
+	}
+
+	return rows, nil
+}
+
+// trimSnapshots deletes the buckets older than the newest keep settled ones.
+func (store) trimSnapshots(ctx context.Context, now time.Time, keep int) error {
+	cutoff := lastSettledBucket(now).Add(-time.Duration(keep) * bucketSize)
+	_, err := db.Table(snapshotsTable).Where("bucket", "<=", cutoff).Delete(defaultDatabase(ctx))
+
+	return err
+}
