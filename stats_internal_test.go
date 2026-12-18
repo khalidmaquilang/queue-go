@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/schema"
 )
 
 // seedJob stores a job of the status on database:default, dispatched and last
@@ -94,6 +95,81 @@ func TestFailedJobsCountFailuresInTheirPeriod(t *testing.T) {
 	if stats.FailedJobs != 1 || stats.FailedPeriod != 7*day {
 		t.Fatalf("failed jobs are %d in %s, want 1 in 168h0m0s", stats.FailedJobs, stats.FailedPeriod)
 	}
+}
+
+func TestEachWindowIncludesItsEdge(t *testing.T) {
+	now := at(11, 0, 0)
+	day := 24 * time.Hour
+	for _, tc := range []struct {
+		name string
+		edge time.Duration
+		// set seeds a job at the time, as the window reads it.
+		set   func(t *testing.T, ctx context.Context, id string, when time.Time)
+		count func(s liveStats) int64
+	}{
+		{"jobs per minute", perMinuteWindow,
+			func(t *testing.T, ctx context.Context, id string, when time.Time) {
+				for i := range 5 {
+					seedJob(t, ctx, fmt.Sprintf("%s-%d", id, i), StatusCompleted, when, when)
+				}
+			},
+			func(s liveStats) int64 { return s.JobsPerMinute }},
+		{"recent jobs", time.Hour,
+			func(t *testing.T, ctx context.Context, id string, when time.Time) {
+				seedJob(t, ctx, id, StatusPending, when, now)
+			},
+			func(s liveStats) int64 { return s.RecentJobs }},
+		{"failed jobs", 7 * day,
+			func(t *testing.T, ctx context.Context, id string, when time.Time) {
+				seedJob(t, ctx, id, StatusFailed, when, when)
+			},
+			func(s liveStats) int64 { return s.FailedJobs }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := newStoreContext(t)
+			tc.set(t, ctx, "edge", now.Add(-tc.edge))
+			tc.set(t, ctx, "outside", now.Add(-tc.edge-time.Second))
+
+			if got := tc.count(live(t, ctx, now)); got != 1 {
+				t.Fatalf("with one at the edge and one a second outside, the figure is %d, want 1", got)
+			}
+		})
+	}
+}
+
+func TestTheWaitQueriesHaveTheirIndexes(t *testing.T) {
+	ctx := newStoreContext(t)
+	for _, columns := range [][]string{
+		{"status", "connection", "queue", "updated_at"},
+		{"status", "available_at"},
+	} {
+		if has, err := schema.HasIndex(ctx, jobsTable, columns...); err != nil || !has {
+			t.Errorf("an index on %v exists: %t, %v", columns, has, err)
+		}
+	}
+	if has, err := schema.HasIndex(ctx, jobsTable, "status", "connection", "queue"); err != nil || has {
+		t.Errorf("the redundant index on status, connection, queue exists: %t, %v", has, err)
+	}
+}
+
+func TestADelayedJobDueThisSecondIsWaiting(t *testing.T) {
+	client := newStoreClient(t)
+	ctx := client.Context()
+	client.TravelTo(at(10, 0, 0))
+	push(t, ctx, "01a", 5*time.Minute)
+
+	assertWaitingSince(t, waits(t, ctx, at(10, 5, 0)), at(10, 5, 0))
+}
+
+func TestALeaderTieGoesToTheFirstNameInByteOrder(t *testing.T) {
+	ctx := newStoreContext(t)
+	seedSnapshot(t, ctx, at(10, 5, 0), kindBucket, "", 0, nil)
+	seedSnapshot(t, ctx, at(10, 5, 0), kindQueue, "database:a", 40, ms(900))
+	seedSnapshot(t, ctx, at(10, 5, 0), kindQueue, "database:B", 40, ms(900))
+
+	_, runtime, throughput, _ := leaders(t, ctx)
+	assertLeader(t, "runtime", runtime, "database", "B", 900)
+	assertLeader(t, "throughput", throughput, "database", "B", 40)
 }
 
 func waits(t *testing.T, ctx context.Context, now time.Time) []queueWait {

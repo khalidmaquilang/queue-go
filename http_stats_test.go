@@ -2,14 +2,18 @@ package queuego_test
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/queue"
 
 	"github.com/khalidmaquilang/queue-go"
 )
@@ -107,6 +111,22 @@ func TestStatsMarkAnOldSnapshot(t *testing.T) {
 	}
 }
 
+func TestASnapshotIsOldOnlyPastFifteenMinutes(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	bucket := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	insertSnapshot(t, client, bucket, "bucket", "", 0, nil)
+	end := bucket.Add(5 * time.Minute)
+
+	client.TravelTo(end.Add(15 * time.Minute))
+	if body := stats(client); body["snapshot_is_old"] != false {
+		t.Errorf("exactly 15 minutes after the snapshot, snapshot_is_old is %v, want false", body["snapshot_is_old"])
+	}
+	client.TravelTo(end.Add(15*time.Minute + time.Second))
+	if body := stats(client); body["snapshot_is_old"] != true {
+		t.Errorf("15 minutes and a second after the snapshot, snapshot_is_old is %v, want true", body["snapshot_is_old"])
+	}
+}
+
 func TestStatsSurviveAMissingSnapshotTable(t *testing.T) {
 	var logs bytes.Buffer
 	previous := slog.Default()
@@ -158,6 +178,42 @@ func TestAQueueTheDriverSaysIsEmptyShowsNoWait(t *testing.T) {
 		AssertJSONPath("queues.0.queue", "default").
 		AssertJSONPath("queues.0.pending", 0).
 		AssertJSONPath("queues.0.wait_seconds", nil)
+}
+
+// sizesFail is a backend whose Sizes always errors.
+type sizesFail struct{ backendKeepsFailures }
+
+func (sizesFail) Sizes(context.Context, string) (queue.Sizes, error) {
+	return queue.Sizes{}, errors.New("the backend can't count")
+}
+
+func TestAQueueWhoseDriverCannotCountStillShowsItsWait(t *testing.T) {
+	for name, driver := range map[string]queue.Driver{
+		"sizes not supported": backendKeepsFailures{},
+		"sizes failing":       sizesFail{},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := newAPIApp(t, queuego.New(), laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+				options.QueueConnections = map[string]queue.Connection{
+					"backend": {Driver: queuego.Track("backend", driver), Queue: "default"},
+				}
+			}))
+			client.FreezeSecond()
+			err := db.Table("queue_go_jobs").Insert(client.Context(), db.Values{
+				"id": "waiting", "name": "app.Job", "connection": "backend", "queue": "default", "status": "pending",
+				"data": "null", "batch_id": "", "dispatched_at": client.Now(), "attempts": 0, "error": "", "updated_at": client.Now(),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client.Travel(time.Minute)
+
+			client.GetJSON("/queue-go/api/queues").AssertOK().
+				AssertJSONPath("queues.0.connection", "backend").
+				AssertJSONPath("queues.0.pending", 1).
+				AssertJSONPath("queues.0.wait_seconds", 60)
+		})
+	}
 }
 
 func TestStatsAreBehindTheAccessCheck(t *testing.T) {

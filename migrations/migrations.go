@@ -53,7 +53,7 @@ func createTables(ctx context.Context) error {
 }
 
 func createSnapshotsTable(ctx context.Context) error {
-	return schema.Create(ctx, "queue_go_snapshots", func(table *schema.Blueprint) {
+	err := schema.Create(ctx, "queue_go_snapshots", func(table *schema.Blueprint) {
 		table.Timestamp("bucket")
 		table.String("kind")
 		table.String("name")
@@ -62,5 +62,17 @@ func createSnapshotsTable(ctx context.Context) error {
 
 		table.Unique("bucket", "kind", "name")
 		table.Index("kind", "name", "bucket")
+	})
+	if err != nil {
+		return err
+	}
+
+	// The dashboard asks for each queue's longest wait on every poll: these
+	// answer it from the index alone. The first one also serves everything the
+	// index it replaces did.
+	return schema.Alter(ctx, "queue_go_jobs", func(table *schema.Blueprint) {
+		table.Index("status", "connection", "queue", "updated_at")
+		table.Index("status", "available_at")
+		table.DropIndex("queue_go_jobs_status_connection_queue_index")
 	})
 }

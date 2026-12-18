@@ -130,18 +130,20 @@ func (store) queueLeaders(ctx context.Context) (at time.Time, runtime, throughpu
 	if err != nil || newest == nil {
 		return time.Time{}, nil, nil, false, err
 	}
-	rows, err := db.Table(snapshotsTable).
-		WhereEq("bucket", *newest).
-		WhereEq("kind", kindQueue).
-		OrderBy("name").
-		Get[struct {
+	type row struct {
 		Name       string
 		Throughput int64
 		RuntimeMS  *int64 `db:"runtime_ms"`
-	}](ctx)
+	}
+	rows, err := db.Table(snapshotsTable).
+		WhereEq("bucket", *newest).
+		WhereEq("kind", kindQueue).
+		Get[row](ctx)
 	if err != nil {
 		return time.Time{}, nil, nil, false, err
 	}
+	// Sorted here rather than in SQL, whose collation differs per database.
+	slices.SortFunc(rows, func(a, b row) int { return strings.Compare(a.Name, b.Name) })
 
 	leader := func(name string, value int64) *queueLeader {
 		// Connection names are configuration keys, while queue names may
