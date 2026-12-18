@@ -360,5 +360,5 @@ func (p *Package) scheduleSnapshot(ctx context.Context, s *schedule.Schedule) {
 		_, err := p.Snapshot(ctx)
 
 		return err
-	}).EveryFiveMinutes()
+	}).EveryMinute()
 }

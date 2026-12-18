@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 )
 
 type snapshotRow struct {
@@ -308,6 +309,50 @@ func TestABucketOlderThanKeepCompletedIsLeftUnrecorded(t *testing.T) {
 	snapshot(t, ctx)
 
 	assertBuckets(t, markers(t, ctx), []time.Time{at(11, 45, 0), at(11, 50, 0), at(11, 55, 0)})
+}
+
+// runSnapshotsEveryMinute calls Snapshot as the scheduler does, a few hundred
+// milliseconds past each minute from 10:00 to 12:00, and returns the final
+// time.
+func runSnapshotsEveryMinute(t *testing.T, client *laraveltest.Client) time.Time {
+	t.Helper()
+	ctx := client.Context()
+	var now time.Time
+	for now = at(10, 0, 0).Add(300 * time.Millisecond); now.Before(at(12, 0, 1)); now = now.Add(time.Minute) {
+		client.TravelTo(now)
+		snapshot(t, ctx)
+	}
+
+	return now.Add(-time.Minute)
+}
+
+func TestScheduledRunsRecordEveryKeptBucketWithTenMinutesKept(t *testing.T) {
+	client := newStoreClient(t)
+	ctx := client.Context()
+	From(ctx).config.KeepCompleted = graphsNeedKept
+
+	last := runSnapshotsEveryMinute(t, client)
+
+	first, newest := keptSlots(last, From(ctx).Config())
+	assertBuckets(t, markers(t, ctx), every(first, newest))
+}
+
+func TestScheduledRunsRecordNothingWithSixMinutesKept(t *testing.T) {
+	client := newStoreClient(t)
+	ctx := client.Context()
+	From(ctx).config.KeepCompleted = 6 * time.Minute
+
+	runSnapshotsEveryMinute(t, client)
+
+	// A bucket settles 5m30s after it starts and is due only while it started
+	// within KeepCompleted, so no run a moment past a minute catches it, and
+	// the Metrics screen says graphs are unavailable.
+	if got := markers(t, ctx); len(got) != 0 {
+		t.Fatalf("recorded %v, want no bucket", got)
+	}
+	if From(ctx).Config().KeepCompleted >= graphsNeedKept {
+		t.Fatal("graphs are available with 6 minutes kept")
+	}
 }
 
 func TestSnapshotsAreTrimmedToTheNewestBuckets(t *testing.T) {

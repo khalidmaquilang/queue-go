@@ -49,5 +49,5 @@ func TestTheSnapshotScheduleIsRegistered(t *testing.T) {
 
 	client.Command("schedule:list").AssertSuccessful().
 		AssertOutputContains("queue-go-snapshot").
-		AssertOutputContains("*/5 * * * *")
+		AssertOutputContains("* * * * *")
 }
