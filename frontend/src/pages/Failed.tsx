@@ -56,7 +56,7 @@ export function Failed() {
 	const actions = canRetryAll ? (
 		confirming?.kind === 'retry-all' ? (
 			<div className="flex items-center gap-2 text-sm">
-				<span>{data.total === 1 ? 'Retry the 1 failed job?' : `Retry all ${data.total} failed jobs?`}</span>
+				<span>Retry every failed job the application stored?</span>
 				<Button kind="primary" onClick={retryAll}>
 					Retry all
 				</Button>
@@ -116,7 +116,11 @@ export function Failed() {
 								</td>
 								{data.retryable && (
 									<td className={`${cell} whitespace-nowrap`}>
-										{confirming?.kind === 'delete' && confirming.id === job.id ? (
+										{!job.retryable ? (
+											<span className="text-xs whitespace-normal text-slate-500 dark:text-slate-400">
+												Not stored by the application, so it cannot be retried here.
+											</span>
+										) : confirming?.kind === 'delete' && confirming.id === job.id ? (
 											<div className="flex items-center gap-2">
 												<span className="text-xs">Delete?</span>
 												<Button kind="danger" onClick={() => remove(job.id)}>

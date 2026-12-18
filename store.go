@@ -253,9 +253,20 @@ func (store) findJob(ctx context.Context, id string) (Job, []Attempt, bool, erro
 		return Job{}, nil, false, err
 	}
 
-	rows, err := db.Table(attemptsTable).WhereEq("job_id", id).OrderBy("number").OrderBy("started_at").Get[attemptRow](ctx)
+	list, err := attemptsOf(ctx, []string{id})
 	if err != nil {
 		return Job{}, nil, false, err
+	}
+
+	return job, list, true, nil
+}
+
+// attemptsOf returns the attempts of the jobs, in the order they ran. A
+// retried failed job numbers its attempts from 1 again.
+func attemptsOf(ctx context.Context, ids []string) ([]Attempt, error) {
+	rows, err := db.Table(attemptsTable).WhereIn("job_id", ids).OrderBy("started_at").OrderBy("number").Get[attemptRow](ctx)
+	if err != nil {
+		return nil, err
 	}
 	list := make([]Attempt, len(rows))
 	for i, r := range rows {
@@ -269,7 +280,22 @@ func (store) findJob(ctx context.Context, id string) (Job, []Attempt, bool, erro
 		}
 	}
 
-	return job, list, true, nil
+	return list, nil
+}
+
+// lastAttempts returns the last attempt of each of the jobs that has one,
+// keyed by job id.
+func (store) lastAttempts(ctx context.Context, ids []string) (map[string]Attempt, error) {
+	attempts, err := attemptsOf(defaultDatabase(ctx), ids)
+	if err != nil {
+		return nil, err
+	}
+	last := make(map[string]Attempt, len(ids))
+	for _, a := range attempts {
+		last[a.JobID] = a
+	}
+
+	return last, nil
 }
 
 type attemptRow struct {
@@ -347,7 +373,7 @@ func fail(ctx context.Context, id, message string) error {
 const perPage = 50
 
 // listJobs returns one page of the jobs with any of the statuses and how many
-// such jobs there are. Finished jobs come newest change first, the others
+// such jobs there are. Completed jobs come newest change first, the others
 // newest dispatch first.
 func (store) listJobs(ctx context.Context, statuses []Status, page int) ([]Job, int64, error) {
 	ctx = defaultDatabase(ctx)
@@ -362,12 +388,21 @@ func (store) listJobs(ctx context.Context, statuses []Status, page int) ([]Job, 
 		return nil, 0, err
 	}
 	order := "dispatched_at"
-	if len(statuses) > 0 && (statuses[0] == StatusCompleted || statuses[0] == StatusFailed) {
+	if slices.Equal(statuses, []Status{StatusCompleted}) {
 		order = "updated_at"
 	}
 	jobs, err := q.OrderByDesc(order).OrderByDesc("id").ForPage(page, perPage).Get[Job](ctx)
 
 	return jobs, int64(total), err
+}
+
+// failedIDs returns the ids of the tracked jobs that failed, newest change
+// first.
+func (store) failedIDs(ctx context.Context) ([]string, error) {
+	return db.Table(jobsTable).
+		WhereEq("status", string(StatusFailed)).
+		OrderByDesc("updated_at").OrderByDesc("id").
+		Pluck[string](defaultDatabase(ctx), "id")
 }
 
 // jobsByID returns the tracked jobs with the ids, keyed by id.

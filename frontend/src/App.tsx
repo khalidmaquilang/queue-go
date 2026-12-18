@@ -15,6 +15,15 @@ function currentRoute(): string {
 	return window.location.hash.replace(/^#/, '') || '/';
 }
 
+// decoded is null for a hand-edited hash that isn't valid percent-encoding.
+function decoded(text: string): string | null {
+	try {
+		return decodeURIComponent(text);
+	} catch {
+		return null;
+	}
+}
+
 function Page({ route }: { route: string }) {
 	if (route === '/') {
 		return <Dashboard />;
@@ -29,9 +38,10 @@ function Page({ route }: { route: string }) {
 		return <Failed />;
 	}
 	if (route.startsWith('/jobs/') && route.length > '/jobs/'.length) {
-		const id = decodeURIComponent(route.slice('/jobs/'.length));
-
-		return <JobDetail key={id} id={id} />;
+		const id = decoded(route.slice('/jobs/'.length));
+		if (id !== null) {
+			return <JobDetail key={id} id={id} />;
+		}
 	}
 
 	return (

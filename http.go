@@ -74,6 +74,13 @@ func newJobJSON(j Job) jobJSON {
 	}
 }
 
+// listedJobJSON is a job in a list, with how its last attempt went.
+type listedJobJSON struct {
+	jobJSON
+	Outcome    string `json:"outcome"`
+	DurationMS *int64 `json:"duration_ms"`
+}
+
 type pageJSON[T any] struct {
 	Data    []T `json:"data"`
 	Page    int `json:"page"`
@@ -143,16 +150,29 @@ func (p *Package) jobs(r *web.Request) *web.Response {
 	}
 	page := pageOf(r)
 
-	jobs, total, err := store{}.listJobs(r, statuses, page)
+	s := store{}
+	jobs, total, err := s.listJobs(r, statuses, page)
 	if err != nil {
 		return web.Fail(err)
 	}
-	data := make([]jobJSON, len(jobs))
+	ids := make([]string, len(jobs))
 	for i, j := range jobs {
-		data[i] = newJobJSON(j)
+		ids[i] = j.ID
+	}
+	last, err := s.lastAttempts(r, ids)
+	if err != nil {
+		return web.Fail(err)
+	}
+	data := make([]listedJobJSON, len(jobs))
+	for i, j := range jobs {
+		data[i] = listedJobJSON{jobJSON: newJobJSON(j)}
+		if a, ok := last[j.ID]; ok {
+			ms := a.Duration.Milliseconds()
+			data[i].Outcome, data[i].DurationMS = a.Outcome, &ms
+		}
 	}
 
-	return web.JSON(pageJSON[jobJSON]{Data: data, Page: page, PerPage: perPage, Total: int(total)})
+	return web.JSON(pageJSON[listedJobJSON]{Data: data, Page: page, PerPage: perPage, Total: int(total)})
 }
 
 type attemptJSON struct {
@@ -195,6 +215,7 @@ type failedJSON struct {
 	Error      string     `json:"error"`
 	FailedAt   *time.Time `json:"failed_at"`
 	Attempts   int        `json:"attempts"`
+	Retryable  bool       `json:"retryable"`
 }
 
 type failedPageJSON struct {
@@ -203,49 +224,63 @@ type failedPageJSON struct {
 	Reason    string `json:"reason"`
 }
 
+// failed lists the application's failed jobs, then the tracked jobs that
+// failed without the application storing them, such as on Laravel Cloud or
+// with failed jobs discarded. Only the application's can be retried.
 func (p *Package) failed(r *web.Request) *web.Response {
 	page := pageOf(r)
-	store := store{}
+	s := store{}
 	body := failedPageJSON{pageJSON: pageJSON[failedJSON]{Data: []failedJSON{}, Page: page, PerPage: perPage}}
 
-	failed := queue.From(r).Failed()
-	if failed == nil {
-		body.Reason = noFailedStore
-		jobs, total, err := store.listJobs(r, []Status{StatusFailed}, page)
+	var stored []queue.FailedJob
+	if failed := queue.From(r).Failed(); failed != nil {
+		all, err := failed.All(r)
 		if err != nil {
 			return web.Fail(err)
 		}
-		for _, j := range jobs {
-			body.Data = append(body.Data, failedJSON{
-				ID: j.ID, Name: j.Name, Connection: j.Connection, Queue: j.Queue, Error: j.Error, FailedAt: j.FinishedAt, Attempts: j.Attempts,
-			})
-		}
-		body.Total = int(total)
-
-		return web.JSON(body)
+		stored, body.Retryable = all, true
+	} else {
+		body.Reason = noFailedStore
 	}
-
-	all, err := failed.All(r)
+	isStored := make(map[string]bool, len(stored))
+	for _, f := range stored {
+		isStored[string(f.ID)] = true
+	}
+	failedIDs, err := s.failedIDs(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	body.Retryable = true
-	body.Total = len(all)
-	start := min((page-1)*perPage, len(all))
-	shown := all[start:min(start+perPage, len(all))]
-	ids := make([]string, len(shown))
-	for i, f := range shown {
-		ids[i] = string(f.ID)
+	trackedOnly := slices.DeleteFunc(failedIDs, func(id string) bool { return isStored[id] })
+
+	body.Total = len(stored) + len(trackedOnly)
+	start := min((page-1)*perPage, body.Total)
+	end := min(start+perPage, body.Total)
+	shownStored := stored[min(start, len(stored)):min(end, len(stored))]
+	shownTracked := trackedOnly[max(start-len(stored), 0):max(end-len(stored), 0)]
+
+	ids := slices.Clone(shownTracked)
+	for _, f := range shownStored {
+		ids = append(ids, string(f.ID))
 	}
-	tracked, err := store.jobsByID(r, ids)
+	tracked, err := s.jobsByID(r, ids)
 	if err != nil {
 		return web.Fail(err)
 	}
-	for _, f := range shown {
+	for _, f := range shownStored {
 		t := tracked[string(f.ID)]
 		at := f.FailedAt
 		body.Data = append(body.Data, failedJSON{
-			ID: string(f.ID), Name: cmp.Or(t.Name, f.Name()), Connection: f.Connection, Queue: f.Queue, Error: f.Error, FailedAt: &at, Attempts: t.Attempts,
+			ID: string(f.ID), Name: cmp.Or(t.Name, f.Name()), Connection: f.Connection, Queue: f.Queue, Error: f.Error,
+			FailedAt: &at, Attempts: t.Attempts, Retryable: true,
+		})
+	}
+	for _, id := range shownTracked {
+		j, ok := tracked[id]
+		if !ok {
+			continue
+		}
+		body.Data = append(body.Data, failedJSON{
+			ID: j.ID, Name: j.Name, Connection: j.Connection, Queue: j.Queue, Error: j.Error, FailedAt: j.FinishedAt, Attempts: j.Attempts,
 		})
 	}
 

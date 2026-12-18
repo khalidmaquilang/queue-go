@@ -82,8 +82,8 @@ export function JobDetail({ id }: { id: string }) {
 						<Empty>No attempts yet</Empty>
 					) : (
 						<Table head={['#', 'Started', 'Duration', 'Outcome', 'Error']}>
-							{job.attempt_log.map((a) => (
-								<tr key={a.number}>
+							{job.attempt_log.map((a, i) => (
+								<tr key={i}>
 									<td className={`${cell} tabular-nums`}>{a.number}</td>
 									<td className={cell}>
 										<Time value={a.started_at} />

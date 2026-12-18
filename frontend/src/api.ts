@@ -25,6 +25,11 @@ export interface Job {
 	error: string;
 }
 
+export interface ListedJob extends Job {
+	outcome: Outcome | '';
+	duration_ms: number | null;
+}
+
 export interface Attempt {
 	number: number;
 	started_at: string;
@@ -46,6 +51,7 @@ export interface FailedJob {
 	error: string;
 	failed_at: string | null;
 	attempts: number;
+	retryable: boolean;
 }
 
 export interface Page<T> {
@@ -81,7 +87,6 @@ export const base = root.dataset.base ?? '';
 async function request<T>(method: string, path: string): Promise<T> {
 	const headers: Record<string, string> = { Accept: 'application/json' };
 	if (method !== 'GET') {
-		// Read on every write: the session's token changes when the user signs in or out.
 		headers['X-CSRF-TOKEN'] = root.dataset.csrf ?? '';
 	}
 
@@ -94,6 +99,11 @@ async function request<T>(method: string, path: string): Promise<T> {
 
 	if (!response.ok) {
 		if (response.status === 403) {
+			// The page's token is the one it was served with, so a session
+			// that changed since then fails every write until a reload.
+			if (response.headers.get('X-CSRF-Error') === 'token-mismatch') {
+				throw new ApiError('Your session changed. Reload the page and try again.', 403);
+			}
 			throw new ApiError('You are not allowed to view this dashboard.', 403);
 		}
 		const body = await response.json().catch(() => null);
@@ -112,7 +122,7 @@ export function getQueues(): Promise<{ queues: Queue[] }> {
 	return request('GET', 'queues');
 }
 
-export function getJobs(status: 'pending' | 'completed', page: number): Promise<Page<Job>> {
+export function getJobs(status: 'pending' | 'completed', page: number): Promise<Page<ListedJob>> {
 	return request('GET', `jobs?status=${status}&page=${page}`);
 }
 

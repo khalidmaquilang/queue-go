@@ -89,6 +89,9 @@ func TestPendingAndCompletedLists(t *testing.T) {
 	if pending.Total != 1 || len(pending.Data) != 1 || pending.Data[0]["id"] != string(waiting) || pending.Data[0]["status"] != "pending" {
 		t.Fatalf("the pending list is %+v, want only job %s", pending, waiting)
 	}
+	if pending.Data[0]["outcome"] != "" || pending.Data[0]["duration_ms"] != nil {
+		t.Errorf("a job that never ran has outcome %v and duration %v, want none", pending.Data[0]["outcome"], pending.Data[0]["duration_ms"])
+	}
 	if pending.Page != 1 || pending.PerPage != 50 {
 		t.Errorf("the page is %d of %d per page, want 1 of 50", pending.Page, pending.PerPage)
 	}
@@ -97,6 +100,19 @@ func TestPendingAndCompletedLists(t *testing.T) {
 	if completed.Total != 1 || len(completed.Data) != 1 || completed.Data[0]["id"] != string(done) || completed.Data[0]["finished_at"] == nil {
 		t.Fatalf("the completed list is %+v, want only job %s, finished", completed, done)
 	}
+	if _, ok := completed.Data[0]["duration_ms"].(float64); !ok || completed.Data[0]["outcome"] != "succeeded" {
+		t.Errorf("the completed job has outcome %v and duration %v, want succeeded and a number", completed.Data[0]["outcome"], completed.Data[0]["duration_ms"])
+	}
+}
+
+func TestTheCompletedListShowsTheLastAttempt(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	dispatch(t, client, queuego.FailsOnce{})
+	work(client)
+
+	client.GetJSON("/queue-go/api/jobs?status=completed").AssertOK().
+		AssertJSONPath("data.0.attempts", 2).
+		AssertJSONPath("data.0.outcome", "succeeded")
 }
 
 func TestSloppyPagingNeverErrors(t *testing.T) {
@@ -251,11 +267,46 @@ func TestDiscardedFailedJobsAreReadOnly(t *testing.T) {
 		AssertJSONPath("reason", "This application does not store failed jobs.").
 		AssertJSONPath("total", 1).
 		AssertJSONPath("data.0.id", string(id)).
-		AssertJSONPath("data.0.attempts", 1)
+		AssertJSONPath("data.0.attempts", 1).
+		AssertJSONPath("data.0.retryable", false)
 
 	client.PostJSON("/queue-go/api/failed/"+string(id)+"/retry", nil).AssertConflict()
 	client.PostJSON("/queue-go/api/failed/retry", nil).AssertConflict()
 	client.DeleteJSON("/queue-go/api/failed/" + string(id)).AssertConflict()
+}
+
+func TestAFailureTheApplicationDidNotStoreIsListedReadOnly(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+	stored := dispatch(t, client, queuego.AlwaysFails{})
+	work(client)
+	now := time.Now()
+	err := db.Table("queue_go_jobs").Insert(client.Context(), db.Values{
+		"id": "cloud-1", "name": "app.CloudJob", "connection": "cloud", "queue": "default", "status": "failed",
+		"data": "null", "batch_id": "", "dispatched_at": now, "finished_at": now, "attempts": 3,
+		"error": "it broke on Laravel Cloud", "updated_at": now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.GetJSON("/queue-go/api/failed").AssertOK().
+		AssertJSONPath("retryable", true).
+		AssertJSONPath("total", 2).
+		AssertJSONPath("data.0.id", string(stored)).
+		AssertJSONPath("data.0.retryable", true).
+		AssertJSONPath("data.1.id", "cloud-1").
+		AssertJSONPath("data.1.name", "app.CloudJob").
+		AssertJSONPath("data.1.connection", "cloud").
+		AssertJSONPath("data.1.attempts", 3).
+		AssertJSONPath("data.1.error", "it broke on Laravel Cloud").
+		AssertJSONPath("data.1.retryable", false)
+
+	client.PostJSON("/queue-go/api/failed/cloud-1/retry", nil).AssertNotFound()
+	client.DeleteJSON("/queue-go/api/failed/cloud-1").AssertNotFound()
+	client.PostJSON("/queue-go/api/failed/retry", nil).AssertOK().AssertExactJSON(map[string]any{"retried": 1, "failed": 0})
+	client.GetJSON("/queue-go/api/failed").AssertOK().
+		AssertJSONPath("total", 1).
+		AssertJSONPath("data.0.id", "cloud-1")
 }
 
 var production = laraveltest.Env(map[string]string{"APP_ENV": "production", "APP_URL": "http://example.com"})

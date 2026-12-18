@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
-import { getJobs, type Job } from '../api';
+import { getJobs, type ListedJob } from '../api';
 import { Badge, cell, duration, Empty, ErrorNotice, Loading, Pager, Section, shortName, Table, Time } from '../components';
 import { usePolling } from '../usePolling';
 
-function waitedOrRan(job: Job): string {
+function waitedOrRan(job: ListedJob): string {
 	if (job.status === 'completed') {
-		return job.reserved_at && job.finished_at ? duration(Date.parse(job.finished_at) - Date.parse(job.reserved_at)) : '—';
+		return job.duration_ms === null ? '—' : duration(job.duration_ms);
 	}
 	if (job.status === 'running' && job.reserved_at) {
 		return duration(Date.now() - Date.parse(job.reserved_at));
@@ -21,6 +21,7 @@ export function Jobs({ status }: { status: 'pending' | 'completed' }) {
 		3000,
 	);
 	const title = status === 'pending' ? 'Pending jobs' : 'Completed jobs';
+	const completed = status === 'completed';
 
 	return (
 		<Section title={title}>
@@ -29,7 +30,13 @@ export function Jobs({ status }: { status: 'pending' | 'completed' }) {
 			{data && data.data.length === 0 && page === 1 && <Empty>No {status} jobs</Empty>}
 			{data && (data.data.length > 0 || page > 1) && (
 				<>
-					<Table head={['Job', 'Queue', 'Status', 'Dispatched', status === 'pending' ? 'Waited' : 'Runtime', 'Attempts']}>
+					<Table
+						head={
+							completed
+								? ['Job', 'Queue', 'Status', 'Outcome', 'Dispatched', 'Runtime', 'Attempts']
+								: ['Job', 'Queue', 'Status', 'Dispatched', 'Waited', 'Attempts']
+						}
+					>
 						{data.data.map((job) => (
 							<tr key={job.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
 								<td className={cell}>
@@ -43,6 +50,7 @@ export function Jobs({ status }: { status: 'pending' | 'completed' }) {
 								<td className={cell}>
 									<Badge value={job.status} />
 								</td>
+								{completed && <td className={cell}>{job.outcome ? <Badge value={job.outcome} /> : <Time value={null} />}</td>}
 								<td className={cell}>
 									<Time value={job.dispatched_at} />
 								</td>
