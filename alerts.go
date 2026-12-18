@@ -39,8 +39,9 @@ func (w LongWait) Messages(notification.Routes) (notification.Messages, error) {
 }
 
 // Alert raises a LongWait for each queue over its threshold that has not
-// alerted within AlertEvery, and returns how many it raised. A queue whose
-// alert fails does not stop the others, and is tried again on the next call.
+// alerted within AlertEvery, and returns how many reached someone. A queue
+// whose alert fails does not stop the others, and one that reached no one is
+// tried again on the next call.
 func (p *Package) Alert(ctx context.Context) (int, error) {
 	now := date.Now(ctx)
 	waits, err := store{}.queueWaits(ctx, now)
@@ -61,36 +62,44 @@ func (p *Package) Alert(ctx context.Context) (int, error) {
 			continue
 		}
 		key := "queue-go:alert:" + name
-		fresh, err := cache.Add(ctx, key, true, p.config.AlertEvery)
-		if err == nil && !fresh {
+		// A cache that fails must not hide a slow queue: a repeated alert is
+		// better than none.
+		fresh, cacheErr := cache.Add(ctx, key, true, p.config.AlertEvery)
+		if cacheErr == nil && !fresh {
 			continue
 		}
-		if err == nil {
-			err = p.raise(ctx, LongWait{Connection: w.Connection, Queue: w.Queue, Wait: wait})
-			if err != nil {
-				// An alert nobody received must not silence the queue.
-				err = errors.Join(err, cache.Forget(ctx, key))
-			}
+		delivered, err := p.raise(ctx, LongWait{Connection: w.Connection, Queue: w.Queue, Wait: wait})
+		if delivered {
+			raised++
+		} else if cacheErr == nil {
+			err = errors.Join(err, cache.Forget(ctx, key))
 		}
-		if err != nil {
+		if err = errors.Join(cacheErr, err); err != nil {
 			errs = append(errs, fmt.Errorf("alerting for %s: %w", name, err))
-			continue
 		}
-		raised++
 	}
 
 	return raised, errors.Join(errs...)
 }
 
-func (p *Package) raise(ctx context.Context, alert LongWait) error {
-	if err := event.Dispatch(ctx, alert); err != nil {
-		return err
-	}
+// raise dispatches the alert and sends it to each route, and reports whether
+// it reached someone: a route when there are any, the listeners otherwise.
+func (p *Package) raise(ctx context.Context, alert LongWait) (bool, error) {
+	err := event.Dispatch(ctx, alert)
 	if len(p.config.AlertRoutes) == 0 {
-		return nil
+		return err == nil, err
 	}
 
-	return notification.Send(ctx, alert, p.config.AlertRoutes)
+	delivered := false
+	// One channel at a time: Send stops at the first that fails, which would
+	// hide whether an earlier one was delivered.
+	for channel, route := range p.config.AlertRoutes {
+		sendErr := notification.Send(ctx, alert, notification.Routes{channel: route})
+		delivered = delivered || sendErr == nil
+		err = errors.Join(err, sendErr)
+	}
+
+	return delivered, err
 }
 
 type alertCommand struct{ pkg *Package }

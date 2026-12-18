@@ -85,6 +85,20 @@ and scheduled every minute like the snapshot:
 An error on one queue is joined into the returned error and the loop
 goes on to the next queue.
 
+Added after the branch review:
+
+- The cache store must outlive the process. With the framework's default
+  `memory` store and `schedule:run` each minute, every run starts empty
+  and a slow queue alerts every minute. The README says to use
+  `database` or `redis`.
+- The dispatch and each channel's send are attempted independently. The
+  key is forgotten, so the next run tries again, only when the alert
+  reached no one: no channel accepted it, or with no routes the dispatch
+  failed.
+- A cache error does not skip the alert.
+- `AlertRoutes` is validated at startup: only `mail`, `slack` and `sms`,
+  each with the framework's route type.
+
 The wait figure is the tracked one. Unlike the dashboard's Wait column
 it is not cross-checked against the driver's own count, so a tracked job
 whose backend lost it can raise an alert until it is pruned as stale.

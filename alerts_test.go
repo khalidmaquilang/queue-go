@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/eventtest"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mail"
+	"go.laravel.com/mailtest"
 	"go.laravel.com/notification"
 	"go.laravel.com/notificationtest"
 	"go.laravel.com/slack"
@@ -74,15 +75,22 @@ func TestASlowQueueAlerts(t *testing.T) {
 	dispatched.AssertDispatched(func(w queuego.LongWait) bool {
 		return w.Connection == "database" && w.Queue == "default" && w.Wait == 2*time.Minute
 	})
-	sent.AssertSentTo(ops, func(s notificationtest.Sent[queuego.LongWait]) bool {
-		text, hasText := s.Message[sms.Text]()
-		message, hasMessage := s.Message[slack.Message]()
-		says := func(body string) bool {
-			return strings.Contains(body, "database:default") && strings.Contains(body, "2m0s")
-		}
+	says := func(body string) bool {
+		return strings.Contains(body, "database:default") && strings.Contains(body, "2m0s")
+	}
+	sent.AssertSentTimes[queuego.LongWait](3)
+	sent.AssertSent(func(s notificationtest.Sent[queuego.LongWait]) bool {
+		return !s.Queued && s.Mail != nil && s.Mail.Subject == "Long wait on queue database:default"
+	})
+	sent.AssertSent(func(s notificationtest.Sent[queuego.LongWait]) bool {
+		text, ok := s.Message[sms.Text]()
 
-		return !s.Queued && s.Mail != nil && s.Mail.Subject == "Long wait on queue database:default" &&
-			hasText && says(text.Body) && hasMessage && says(string(message.Text))
+		return ok && says(text.Body)
+	})
+	sent.AssertSent(func(s notificationtest.Sent[queuego.LongWait]) bool {
+		message, ok := s.Message[slack.Message]()
+
+		return ok && says(string(message.Text))
 	})
 }
 
@@ -143,30 +151,77 @@ func TestWithoutRoutesOnlyTheEventFires(t *testing.T) {
 	sent.AssertNothingSent()
 }
 
-func TestAFailedAlertIsTriedAgainOnTheNextRun(t *testing.T) {
-	client := newAlertApp(t, notifyOps, laravel.Listen(func(_ context.Context, w queuego.LongWait) error {
-		if w.Queue == "bad" {
-			return errors.New("the pager is down")
-		}
+func failsForBad(_ context.Context, w queuego.LongWait) error {
+	if w.Queue == "bad" {
+		return errors.New("the pager is down")
+	}
 
-		return nil
-	}))
+	return nil
+}
+
+func assertFailedFor(t *testing.T, n int, err error, want int, queue string) {
+	t.Helper()
+	if n != want || err == nil || !strings.Contains(err.Error(), queue) {
+		t.Fatalf("Alert returned %d, %v, want %d and an error naming %s", n, err, want, queue)
+	}
+}
+
+func TestAnAlertNobodyReceivedIsTriedAgainOnTheNextRun(t *testing.T) {
+	client := newAlertApp(t, func(*queuego.Config) {}, laravel.Listen(failsForBad))
 	insertWaiting(t, client, "bad", 2*time.Minute)
 	insertWaiting(t, client, "good", 2*time.Minute)
+
+	n, err := alert(t, client)
+	assertFailedFor(t, n, err, 1, "database:bad")
+
+	n, err = alert(t, client)
+	assertFailedFor(t, n, err, 0, "database:bad")
+}
+
+func TestABrokenListenerDoesNotStopTheNotification(t *testing.T) {
+	client := newAlertApp(t, notifyOps, laravel.Listen(failsForBad))
+	insertWaiting(t, client, "bad", 2*time.Minute)
 	sent := notificationtest.New(client)
 
 	n, err := alert(t, client)
-	if n != 1 || err == nil || !strings.Contains(err.Error(), "database:bad") {
-		t.Fatalf("Alert returned %d, %v, want 1 and an error naming database:bad", n, err)
-	}
-	sent.AssertSentTimes[queuego.LongWait](1)
-	sent.AssertSent(func(s notificationtest.Sent[queuego.LongWait]) bool { return s.Notification.Queue == "good" })
+	assertFailedFor(t, n, err, 1, "database:bad")
+	sent.AssertSent(func(s notificationtest.Sent[queuego.LongWait]) bool { return s.Notification.Queue == "bad" })
 
-	n, err = alert(t, client)
-	if n != 0 || err == nil || !strings.Contains(err.Error(), "database:bad") {
-		t.Fatalf("the second Alert returned %d, %v, want 0 and an error naming database:bad", n, err)
+	// The notification arrived, so the queue is not alerted again.
+	assertAlerts(t, client, 0)
+}
+
+func TestAChannelThatFailsDoesNotRepeatTheOthers(t *testing.T) {
+	// Slack is not configured in the test application, so its send fails.
+	client := newAlertApp(t, func(cfg *queuego.Config) {
+		cfg.AlertRoutes = notification.Routes{"mail": ops["mail"], "slack": ops["slack"]}
+	})
+	insertWaiting(t, client, "default", 2*time.Minute)
+	emails := mailtest.New(client)
+
+	n, err := alert(t, client)
+	assertFailedFor(t, n, err, 1, "database:default")
+	assertAlerts(t, client, 0)
+
+	if got := len(emails.Emails()); got != 1 {
+		t.Fatalf("%d emails were sent, want 1", got)
 	}
-	sent.AssertSentTimes[queuego.LongWait](1)
+}
+
+func TestACacheThatFailsDoesNotHideTheAlert(t *testing.T) {
+	options := queuego.AppOptions(queuego.New())
+	client := laraveltest.New(t, options,
+		// The cache table is not migrated, so every cache call fails.
+		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:", "CACHE_STORE": "database"}),
+		laraveltest.RefreshDatabase,
+	)
+	client.TravelTo(statsNow)
+	insertWaiting(t, client, "default", 2*time.Minute)
+	dispatched, _ := fakeAlerts(client)
+
+	n, err := alert(t, client)
+	assertFailedFor(t, n, err, 1, "database:default")
+	dispatched.AssertDispatchedTimes[queuego.LongWait](1)
 }
 
 func TestTheAlertCommandReportsItsCount(t *testing.T) {

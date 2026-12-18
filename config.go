@@ -8,7 +8,9 @@ import (
 	"unicode"
 
 	"go.laravel.com/config"
+	"go.laravel.com/mail"
 	"go.laravel.com/notification"
+	"go.laravel.com/slack"
 	"go.laravel.com/web"
 )
 
@@ -94,6 +96,20 @@ func (c Config) validate() error {
 	for queue, wait := range c.AlertWaits {
 		if wait < 0 {
 			return fmt.Errorf("AlertWaits[%q] must not be negative", queue)
+		}
+	}
+	for channel, route := range c.AlertRoutes {
+		ok := false
+		switch channel {
+		case "mail":
+			_, ok = route.(mail.Address)
+		case "slack":
+			_, ok = route.(slack.Route)
+		case "sms":
+			_, ok = route.(string)
+		}
+		if !ok {
+			return fmt.Errorf(`AlertRoutes[%q] is a %T: use "mail" with a mail.Address, "slack" with a slack.Route or "sms" with a phone number string`, channel, route)
 		}
 	}
 	if c.KeepSnapshots < 1 || c.KeepSnapshots > maxKeepSnapshots {

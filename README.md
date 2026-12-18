@@ -137,11 +137,12 @@ The check runs in your scheduler; without it, run it yourself every minute. It p
 laravel queue-go:alert
 ```
 
-An alert that fails (a listener returns an error, or the notification cannot be sent) does not stop the other queues' alerts, and is tried again on the next run.
+A failure (a listener returns an error, or a channel cannot be reached) does not stop the other channels or the other queues' alerts; the command reports it after doing the rest. An alert that reached no one is tried again on the next run: with routes set, that means no channel accepted it, and your listeners then receive the event again.
 
 Things to know:
 
-- Repeats are held back with a key in your application's cache. Servers that each run the scheduler need a cache store they share (database or Redis), or each of them alerts.
+- Repeats are held back with a key in your application's cache, so set `CACHE_STORE` to `database` or `redis`. The default `memory` store lives in one process: it works under the long-running `laravel schedule:work`, but with `laravel schedule:run` every minute, or `queue-go:alert` from cron, each run starts with an empty cache and a slow queue alerts every minute. Servers that each run the scheduler need a store they share for the same reason.
+- When the cache itself fails, the alert is still raised, so a slow queue can alert every minute until the cache is back.
 - The wait is the tracked one. A job its backend lost still counts as waiting until `queue-go:prune` removes it as stale, so it can raise alerts.
 - Alerts cover wait time only, not failures or throughput.
 
@@ -172,7 +173,7 @@ The environment sets the package's settings, and the functions you pass to `New`
 | `AlertRoutes` | none | nil | Who an alert is sent to; nil sends no notification |
 | `Authorize` | none | nil | Decides who may open the dashboard |
 
-`Path` must not be empty or contain whitespace, every `Keep` duration, `AlertWait` and `AlertEvery` must be more than zero, an `AlertWaits` value must not be negative, and `KeepSnapshots` must be from 1 to 2016; otherwise the application fails to start with an error naming the setting.
+`Path` must not be empty or contain whitespace, every `Keep` duration, `AlertWait` and `AlertEvery` must be more than zero, an `AlertWaits` value must not be negative, `AlertRoutes` may only name `mail` (a `mail.Address`), `slack` (a `slack.Route`) and `sms` (a phone number string), and `KeepSnapshots` must be from 1 to 2016; otherwise the application fails to start with an error naming the setting.
 
 The `queue-go:prune` command deletes tracked jobs that are past their retention and prints how many it deleted. The package schedules it hourly, so it runs wherever your scheduler runs. Without the scheduler (`laravel schedule:run` every minute, or `laravel schedule:work`; `npm run dev` does not start it), the tables are never trimmed unless you run the command yourself:
 

@@ -8,6 +8,9 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/mail"
+	"go.laravel.com/notification"
+	"go.laravel.com/slack"
 
 	"github.com/khalidmaquilang/queue-go"
 )
@@ -141,5 +144,31 @@ func TestAQueuesAlertWaitMayBeZeroButNotNegative(t *testing.T) {
 	}
 	if err := register(-time.Second); err == nil || !strings.Contains(err.Error(), "database:default") {
 		t.Fatalf("got %v, want an error naming database:default", err)
+	}
+}
+
+func TestAlertRoutesAreCheckedAtStartup(t *testing.T) {
+	register := func(routes notification.Routes) error {
+		_, err := laravel.New(laravel.Options{
+			Config:   laraveltest.Config(),
+			Env:      config.NewEnv(nil),
+			Packages: []laravel.Package{queuego.New(func(cfg *queuego.Config) { cfg.AlertRoutes = routes })},
+		})
+
+		return err
+	}
+
+	good := notification.Routes{"mail": mail.Addr("ops@example.com"), "slack": slack.Route{Channel: "C0123ABCDEF"}, "sms": "+15555550100"}
+	if err := register(good); err != nil {
+		t.Fatalf("good routes are refused: %v", err)
+	}
+	for name, routes := range map[string]notification.Routes{
+		"a string for mail":  {"mail": "ops@example.com"},
+		"an unknown key":     {"email": mail.Addr("ops@example.com")},
+		"a string for slack": {"slack": "C0123ABCDEF"},
+	} {
+		if err := register(routes); err == nil || !strings.Contains(err.Error(), "AlertRoutes") {
+			t.Fatalf("%s: got %v, want an error naming AlertRoutes", name, err)
+		}
 	}
 }
