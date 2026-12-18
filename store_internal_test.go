@@ -590,3 +590,86 @@ func TestAFailureTheBackendKeptBeforeTheEventIsCompletedThenFailed(t *testing.T)
 		t.Fatalf("stored %+v", job)
 	}
 }
+
+func insertBatched(t *testing.T, ctx context.Context, id, batch string, dispatched time.Time) {
+	t.Helper()
+	row := newRow(jobPayload{ID: id, Name: "app/jobs.Send", BatchID: batch, DispatchedAt: dispatched}, "database", "default", date.Now(ctx))
+	if err := db.Table(jobsTable).Insert(ctx, row); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBatchIDsNewestFirst(t *testing.T) {
+	ctx := newStoreContext(t)
+	ten := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	insertBatched(t, ctx, "a1", "a", ten)
+	insertBatched(t, ctx, "a2", "a", ten.Add(5*time.Minute))
+	insertBatched(t, ctx, "b1", "b", ten.Add(2*time.Minute))
+	insertBatched(t, ctx, "u1", "", ten.Add(time.Hour))
+
+	ids, total, err := store{}.batchIDs(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || len(ids) != 2 || ids[0] != "b" || ids[1] != "a" {
+		t.Fatalf("batch ids are %v, total %d, want [b a], 2", ids, total)
+	}
+}
+
+func TestBatchIDsTieBreak(t *testing.T) {
+	ctx := newStoreContext(t)
+	at := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	for _, b := range []string{"a", "b", "c"} {
+		insertBatched(t, ctx, "job-"+b, b, at)
+	}
+
+	ids, _, err := store{}.batchIDs(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(ids) != "[c b a]" {
+		t.Fatalf("batch ids are %v, want [c b a]", ids)
+	}
+}
+
+func TestBatchIDsPaging(t *testing.T) {
+	ctx := newStoreContext(t)
+	at := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	for i := range 51 {
+		insertBatched(t, ctx, fmt.Sprintf("job-%02d", i), fmt.Sprintf("batch-%02d", i), at.Add(time.Duration(i)*time.Second))
+	}
+
+	for page, want := range map[int]int{1: 50, 2: 1, 3: 0} {
+		ids, total, err := store{}.batchIDs(ctx, page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ids) != want || total != 51 {
+			t.Fatalf("page %d has %d ids, total %d, want %d, 51", page, len(ids), total, want)
+		}
+	}
+}
+
+func TestBatchJobs(t *testing.T) {
+	ctx := newStoreContext(t)
+	at := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	insertBatched(t, ctx, "old", "a", at)
+	insertBatched(t, ctx, "new", "a", at.Add(time.Minute))
+	insertBatched(t, ctx, "other", "b", at)
+
+	jobs, total, err := store{}.batchJobs(ctx, "a", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || len(jobs) != 2 || jobs[0].ID != "new" || jobs[1].ID != "old" {
+		t.Fatalf("batch jobs are %+v, total %d, want new then old, 2", jobs, total)
+	}
+
+	jobs, total, err = store{}.batchJobs(ctx, "zzz", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 0 || len(jobs) != 0 {
+		t.Fatalf("an unknown batch has %d jobs, total %d", len(jobs), total)
+	}
+}
