@@ -2,6 +2,7 @@ package queuego
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -13,6 +14,8 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 )
+
+const sizesTimeout = time.Second
 
 const noFailedStore = "This application does not store failed jobs."
 
@@ -98,7 +101,10 @@ func (p *Package) queues(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	q := queue.From(r)
-	for _, name := range p.connections {
+	// The default queue is listed even when it holds no job yet. Other
+	// connections are listed only once they have tracked jobs, so an unused
+	// one is never asked for its sizes.
+	if name := q.DefaultConnection(); slices.Contains(p.connections, name) {
 		def, _ := q.QueueOf(name)
 		if !slices.ContainsFunc(counts, func(c queueCount) bool { return c.Connection == name && c.Queue == def }) {
 			counts = append(counts, queueCount{Connection: name, Queue: def})
@@ -111,9 +117,13 @@ func (p *Package) queues(r *web.Request) *web.Response {
 	queues := make([]queueJSON, len(counts))
 	for i, c := range counts {
 		queues[i] = queueJSON{Connection: c.Connection, Queue: c.Queue, Pending: c.Pending, Delayed: c.Delayed, Running: c.Running}
-		// The driver knows its queue better than the table does. When it can't
-		// say, the table's counts stand.
-		if sizes, ok, err := q.Sizes(r, c.Connection, c.Queue); err == nil && ok {
+		// The driver knows its queue better than the table does, but a backend
+		// that is slow or down mustn't stall the dashboard: the table's counts
+		// stand then.
+		ctx, cancel := context.WithTimeout(r, sizesTimeout)
+		sizes, ok, err := q.Sizes(ctx, c.Connection, c.Queue)
+		cancel()
+		if err == nil && ok {
 			queues[i].Pending, queues[i].Delayed, queues[i].Running = sizes.Pending, sizes.Delayed, sizes.Reserved
 		}
 	}

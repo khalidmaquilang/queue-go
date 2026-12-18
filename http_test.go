@@ -2,14 +2,19 @@ package queuego_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/url"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	goredis "github.com/redis/go-redis/v9"
+	"github.com/redis/go-redis/v9/logging"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
@@ -284,4 +289,62 @@ func TestWritesKeepCSRFProtection(t *testing.T) {
 	client := newAPIApp(t, queuego.New())
 
 	client.WithHeader("Sec-Fetch-Site", "cross-site").Post("/queue-go/api/failed/retry", url.Values{}).AssertForbidden()
+}
+
+func TestAnUnusedConnectionIsNotListed(t *testing.T) {
+	client := newAPIApp(t, queuego.New())
+
+	client.GetJSON("/queue-go/api/queues").AssertOK().
+		AssertJSONCount("queues", 1).
+		AssertJSONPath("queues.0.connection", "database").
+		AssertJSONPath("queues.0.queue", "default")
+}
+
+func TestAnUnreachableBackendFallsBackToTableCounts(t *testing.T) {
+	// The Redis client reports its failed dials on a logger of its own.
+	var logs redisLogs
+	goredis.SetLogger(&logs)
+	t.Cleanup(func() {
+		goredis.SetLogger(logging.NewBlacklistLogger([]string{"push: pre-command drain failed, retiring conn: EOF"}))
+	})
+
+	client := newAPIApp(t, queuego.New(), laraveltest.Env(map[string]string{"REDIS_URL": "redis://127.0.0.1:1"}))
+	now := time.Now()
+	err := db.Table("queue_go_jobs").Insert(client.Context(), db.Values{
+		"id": "redis-1", "name": "app.Job", "connection": "redis", "queue": "default", "status": "pending",
+		"data": "null", "batch_id": "", "dispatched_at": now, "attempts": 0, "error": "", "updated_at": now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	client.GetJSON("/queue-go/api/queues").AssertOK().
+		AssertJSONCount("queues", 2).
+		AssertJSONPath("queues.1.connection", "redis").
+		AssertJSONPath("queues.1.pending", 1)
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("the queues took %s to answer, want less than 3s", took)
+	}
+	if !strings.Contains(logs.String(), "failed to dial") {
+		t.Errorf("the Redis client didn't report the failed dial: %q", logs.String())
+	}
+}
+
+type redisLogs struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *redisLogs) Printf(_ context.Context, format string, v ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	fmt.Fprintf(&l.buf, format, v...)
+}
+
+func (l *redisLogs) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return l.buf.String()
 }
