@@ -544,7 +544,7 @@ func TestTheCompletedListIsOrderedByLastChange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	jobs, total, err := store{}.listJobs(ctx, []Status{StatusCompleted}, 1)
+	jobs, total, err := store{}.listJobs(ctx, []Status{StatusCompleted}, 1, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

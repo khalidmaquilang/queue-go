@@ -461,25 +461,60 @@ const perPage = 50
 // listJobs returns one page of the jobs with any of the statuses and how many
 // such jobs there are. Completed jobs come newest change first, the others
 // newest dispatch first.
-func (store) listJobs(ctx context.Context, statuses []Status, page int) ([]Job, int64, error) {
+func (store) listJobs(ctx context.Context, statuses []Status, page int, tag string, silenced []string) ([]Job, int64, error) {
 	ctx = defaultDatabase(ctx)
 	names := make([]string, len(statuses))
 	for i, s := range statuses {
 		names[i] = string(s)
 	}
 	q := db.Table(jobsTable).WhereIn("status", names)
+	if strings.TrimSpace(tag) != "" {
+		q = hasTag(ctx, q, tag)
+	}
+	order := "dispatched_at"
+	if slices.Equal(statuses, []Status{StatusCompleted}) {
+		order = "updated_at"
+		if len(silenced) > 0 {
+			q = q.WhereNotIn("name", silenced)
+		}
+	}
 
 	total, err := q.Count(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
-	order := "dispatched_at"
-	if slices.Equal(statuses, []Status{StatusCompleted}) {
-		order = "updated_at"
-	}
 	jobs, err := q.OrderByDesc(order).OrderByDesc("id").ForPage(page, perPage).Get[jobRow](ctx)
 
 	return jobsOf(jobs), int64(total), err
+}
+
+// hasTag keeps the jobs with the tag. A substring search, not LIKE, so the
+// tag's % and _ stay literal and the case matters on every database.
+func hasTag(ctx context.Context, q *db.Query, tag string) *db.Query {
+	needle := "\n" + strings.TrimSpace(tag) + "\n"
+	switch db.From(ctx).Dialect() {
+	case db.Postgres:
+		return q.WhereRaw("strpos(tags, ?) > 0", needle)
+	case db.MySQL, db.MariaDB:
+		return q.WhereRaw("instr(tags, binary ?) > 0", needle)
+	}
+
+	return q.WhereRaw("instr(tags, ?) > 0", needle)
+}
+
+// taggedIDs returns the ids of the tracked failed jobs with the tag.
+func (store) taggedIDs(ctx context.Context, tag string) (map[string]bool, error) {
+	ctx = defaultDatabase(ctx)
+	found, err := hasTag(ctx, db.Table(jobsTable).WhereEq("status", string(StatusFailed)), tag).Pluck[string](ctx, "id")
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]bool, len(found))
+	for _, id := range found {
+		ids[id] = true
+	}
+
+	return ids, nil
 }
 
 // failedIDs returns the ids of the tracked jobs that failed, or with
