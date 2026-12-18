@@ -11,35 +11,35 @@ import (
 	"github.com/khalidmaquilang/queue-go/migrations"
 )
 
-// Config holds the package's settings.
-type Config struct{}
-
 // Package is the queue-go package. Install it with laravel.Options.Packages.
 type Package struct {
-	config Config
-	rec    recorder
+	configure []func(cfg *Config)
+	config    Config
+	rec       recorder
 }
 
 // New returns the package, applying each configure function in order.
 func New(configure ...func(cfg *Config)) *Package {
-	p := &Package{}
-	for _, fn := range configure {
-		fn(&p.config)
-	}
-
-	return p
+	return &Package{configure: configure}
 }
 
 // Register installs the package in an application.
 func (p *Package) Register(app *laravel.Registrar) error {
+	cfg, err := readConfig(app.Env(), p.configure)
+	if err != nil {
+		return err
+	}
+	p.config = cfg
 	app.Services(p)
+	app.Commands(pruneCommand{pkg: p})
+	app.Schedule(p.schedulePrune)
 	app.Migrations(migrations.All...)
 	app.Listeners(laravel.Listen(onProcessed), laravel.Listen(onFailed))
 	if p.rec == nil {
 		p.rec = store{}
 	}
-	cfg := app.Config()
-	for name, c := range cfg.Queue.Connections {
+	appCfg := app.Config()
+	for name, c := range appCfg.Queue.Connections {
 		var inner func(ctx context.Context) (queue.Driver, error)
 		switch c.Driver {
 		case "database":
@@ -48,7 +48,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			// The framework turns this connection into one that fails at
 			// startup with an error naming the missing Redis connection; a
 			// wrapper would hide it.
-			if _, ok := cfg.Redis.Connections[c.Connection]; !ok {
+			if _, ok := appCfg.Redis.Connections[c.Connection]; !ok {
 				continue
 			}
 			inner = redisDriver(c.Connection, c.BlockFor)
