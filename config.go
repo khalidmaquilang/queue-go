@@ -1,6 +1,7 @@
 package queuego
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -24,14 +25,16 @@ type Config struct {
 	// KeepStale is how long jobs that never finished are kept, counted from
 	// their last change. QUEUE_GO_KEEP_STALE sets it, in minutes.
 	KeepStale time.Duration
-	// KeepSnapshots is how many five-minute buckets of statistics are kept.
-	// QUEUE_GO_KEEP_SNAPSHOTS sets it.
+	// KeepSnapshots is how many five-minute buckets of statistics are kept,
+	// from 1 to 2016 (a week). QUEUE_GO_KEEP_SNAPSHOTS sets it.
 	KeepSnapshots int
 	// Authorize decides who may see the dashboard. Nil lets everyone in
 	// when the application runs in the local environment, and no one
 	// elsewhere.
 	Authorize func(r *web.Request) bool
 }
+
+const maxKeepSnapshots = 7 * 24 * 60 / 5
 
 func readConfig(env *config.Env, configure []func(cfg *Config)) (Config, error) {
 	cfg := Config{
@@ -69,8 +72,8 @@ func (c Config) validate() error {
 			return fmt.Errorf("%s must be more than zero minutes", d.name)
 		}
 	}
-	if c.KeepSnapshots < 1 {
-		return fmt.Errorf("QUEUE_GO_KEEP_SNAPSHOTS must be at least 1")
+	if c.KeepSnapshots < 1 || c.KeepSnapshots > maxKeepSnapshots {
+		return errors.New("QUEUE_GO_KEEP_SNAPSHOTS must be from 1 to 2016, a week of five-minute periods")
 	}
 
 	return nil

@@ -33,6 +33,14 @@ func TestConfigReadsTheEnvironment(t *testing.T) {
 	}
 }
 
+func TestAWeekOfSnapshotsCanBeKept(t *testing.T) {
+	client := newApp(t, laraveltest.Env(map[string]string{"QUEUE_GO_KEEP_SNAPSHOTS": "2016"}))
+
+	if got := queuego.From(client.Context()).Config().KeepSnapshots; got != 2016 {
+		t.Fatalf("KeepSnapshots is %d, want 2016", got)
+	}
+}
+
 func TestConfigureFunctionsChangeTheEnvironmentsSettings(t *testing.T) {
 	pkg := queuego.New(func(cfg *queuego.Config) { cfg.KeepFailed = time.Minute })
 	client := laraveltest.New(t, queuego.AppOptions(pkg), laraveltest.Env(map[string]string{
@@ -64,6 +72,7 @@ func TestABadSettingStopsTheApplication(t *testing.T) {
 		"zero snapshots":         {"QUEUE_GO_KEEP_SNAPSHOTS", "0"},
 		"negative snapshots":     {"QUEUE_GO_KEEP_SNAPSHOTS", "-1"},
 		"snapshots not a number": {"QUEUE_GO_KEEP_SNAPSHOTS", "abc"},
+		"over a week of buckets": {"QUEUE_GO_KEEP_SNAPSHOTS", "2017"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
