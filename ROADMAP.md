@@ -7,11 +7,11 @@ starts, and each gets its own design before any code is written.
 | # | Project | Status |
 | --- | --- | --- |
 | 1 | Job tracking and dashboard | Merged ([#1](https://github.com/khalidmaquilang/queue-go/pull/1)), not yet released |
-| 2 | Statistics | Next |
+| 2 | Statistics | Built on `feature/statistics`, in review, not yet released |
 | 3 | Tags, batches and alerts | Planned |
 | 4 | Supervisors | Planned |
 
-Projects 2 to 4 are scope outlines, not designs. Details will change when
+Projects 3 and 4 are scope outlines, not designs. Details will change when
 each one is designed.
 
 ## 1. Job tracking and dashboard
@@ -54,19 +54,38 @@ Status: merged to `main`, not yet released.
 
 ## 2. Statistics
 
-Status: next. Depends on project 1.
+Status: built on `feature/statistics`, in review, not yet released.
+Depends on project 1. Design:
+[statistics design](docs/superpowers/specs/2026-12-19-queue-go-statistics-design.md).
 
-- Dashboard tiles: jobs per minute, jobs in the past hour, failed jobs in
-  the past 7 days, longest wait, longest runtime.
-- Throughput and runtime graphs, per job type and per queue.
-- Periodic snapshots. Completed jobs are kept for an hour, so anything
-  longer needs its own roll-up of the tracked data.
+- Dashboard tiles: jobs per minute, jobs past hour, failed jobs past
+  7 days, longest wait, max runtime and max throughput.
+- A Wait column in the queue table: how long each queue's oldest ready
+  job has waited.
+- Metrics screen with throughput and runtime graphs, per job and per
+  queue.
+- Five-minute snapshots in `queue_go_snapshots`, recorded by
+  `queue-go:snapshot` (scheduled every minute, recording each period
+  about a minute after it ends) and kept for `KeepSnapshots` periods
+  (24, about two hours, by default; at most 2016, a week);
+  `queue-go:clear-metrics` deletes them.
+- Tried on PostgreSQL in the development application: the migration,
+  the snapshots, the tiles and the Metrics screen.
 
-Open questions for the design:
+### Follow-ups
 
-- How far back the graphs go, and at what resolution.
-- Which numbers matter day to day, and which are noise.
-- Where snapshots are stored and how they are trimmed.
+- [ ] Verify the statistics queries and the migration on MySQL and
+      MariaDB.
+- [ ] Run the test suite, statistics included, against PostgreSQL in CI.
+
+### Known gaps
+
+- A job settled twice in different five-minute periods (a redelivered
+  job on an at-least-once driver) is counted in both, because completing
+  re-stamps the row.
+- A snapshot of a very busy period loads that period's jobs into memory.
+- The lost-failure gap of project 1 (a lost write that marks a job
+  failed, then a retry) also leaves that job in throughput.
 
 ## 3. Tags, batches and alerts
 

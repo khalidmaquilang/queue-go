@@ -11,6 +11,7 @@ import (
 // All is every migration the package ships.
 var All = []db.Migration{
 	{Name: "2026_12_19_000000_create_queue_go_tables", Run: createTables},
+	{Name: "2026_12_20_000000_create_queue_go_snapshots_table", Run: createSnapshotsTable},
 }
 
 func createTables(ctx context.Context) error {
@@ -48,5 +49,30 @@ func createTables(ctx context.Context) error {
 		table.LongText("error").Default("")
 
 		table.Index("job_id")
+	})
+}
+
+func createSnapshotsTable(ctx context.Context) error {
+	err := schema.Create(ctx, "queue_go_snapshots", func(table *schema.Blueprint) {
+		table.Timestamp("bucket")
+		table.String("kind")
+		table.String("name")
+		table.Integer("throughput").Default(0)
+		table.BigInteger("runtime_ms").Nullable()
+
+		table.Unique("bucket", "kind", "name")
+		table.Index("kind", "name", "bucket")
+	})
+	if err != nil {
+		return err
+	}
+
+	// The dashboard asks for each queue's longest wait on every poll: these
+	// answer it from the index alone. The first one also serves everything the
+	// index it replaces did.
+	return schema.Alter(ctx, "queue_go_jobs", func(table *schema.Blueprint) {
+		table.Index("status", "connection", "queue", "updated_at")
+		table.Index("status", "available_at")
+		table.DropIndex("queue_go_jobs_status_connection_queue_index")
 	})
 }

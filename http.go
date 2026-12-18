@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.laravel.com/config"
+	"go.laravel.com/date"
 	"go.laravel.com/queue"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -38,6 +39,9 @@ func (a access) Handle(r *web.Request, next web.Next) *web.Response {
 func (p *Package) routes(route *routing.Router) {
 	g := route.Prefix("/" + p.config.Path).Middleware(access{pkg: p})
 	g.Get("/", p.dashboard).Name("queue-go.dashboard")
+	g.Get("/api/stats", p.stats).Name("queue-go.stats")
+	g.Get("/api/metrics", p.metrics).Name("queue-go.metrics")
+	g.Get("/api/metrics/series", p.metricSeries).Name("queue-go.metrics.series")
 	g.Get("/api/queues", p.queues).Name("queue-go.queues")
 	g.Get("/api/jobs", p.jobs).Name("queue-go.jobs")
 	g.Get("/api/jobs/{id}", p.job).Name("queue-go.jobs.show")
@@ -100,15 +104,22 @@ func pageOf(r *web.Request) int {
 }
 
 type queueJSON struct {
-	Connection string `json:"connection"`
-	Queue      string `json:"queue"`
-	Pending    int64  `json:"pending"`
-	Delayed    int64  `json:"delayed"`
-	Running    int64  `json:"running"`
+	Connection  string `json:"connection"`
+	Queue       string `json:"queue"`
+	Pending     int64  `json:"pending"`
+	Delayed     int64  `json:"delayed"`
+	Running     int64  `json:"running"`
+	WaitSeconds *int64 `json:"wait_seconds"`
 }
 
 func (p *Package) queues(r *web.Request) *web.Response {
-	counts, err := store{}.queueCounts(r)
+	now := date.Now(r)
+	s := store{}
+	counts, err := s.queueCounts(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	waits, err := s.queueWaits(r, now)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -137,6 +148,13 @@ func (p *Package) queues(r *web.Request) *web.Response {
 		cancel()
 		if err == nil && ok {
 			queues[i].Pending, queues[i].Delayed, queues[i].Running = sizes.Pending, sizes.Delayed, sizes.Reserved
+		}
+		// A tracked job can linger as waiting after its backend lost it, so a
+		// driver that counts nothing waiting has the last word.
+		w := slices.IndexFunc(waits, func(w queueWait) bool { return w.Connection == c.Connection && w.Queue == c.Queue })
+		if w >= 0 && !(err == nil && ok && sizes.Pending == 0) {
+			seconds := max(int64(now.Sub(waits[w].Since)/time.Second), 0)
+			queues[i].WaitSeconds = &seconds
 		}
 	}
 

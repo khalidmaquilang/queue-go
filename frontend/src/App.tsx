@@ -3,9 +3,12 @@ import { Dashboard } from './pages/Dashboard';
 import { Failed } from './pages/Failed';
 import { JobDetail } from './pages/JobDetail';
 import { Jobs } from './pages/Jobs';
+import { MetricDetail } from './pages/MetricDetail';
+import { Metrics } from './pages/Metrics';
 
 const links = [
 	{ href: '#/', label: 'Dashboard' },
+	{ href: '#/metrics', label: 'Metrics' },
 	{ href: '#/pending', label: 'Pending' },
 	{ href: '#/completed', label: 'Completed' },
 	{ href: '#/failed', label: 'Failed' },
@@ -36,6 +39,21 @@ function Page({ route }: { route: string }) {
 	}
 	if (route === '/failed') {
 		return <Failed />;
+	}
+	if (route === '/metrics') {
+		return <Metrics key="jobs" kind="jobs" />;
+	}
+	if (route === '/metrics/queues') {
+		return <Metrics key="queues" kind="queues" />;
+	}
+	for (const kind of ['jobs', 'queues'] as const) {
+		const prefix = `/metrics/${kind}/`;
+		if (route.startsWith(prefix) && route.length > prefix.length) {
+			const name = decoded(route.slice(prefix.length));
+			if (name !== null) {
+				return <MetricDetail key={`${kind}/${name}`} kind={kind} name={name} />;
+			}
+		}
 	}
 	if (route.startsWith('/jobs/') && route.length > '/jobs/'.length) {
 		const id = decoded(route.slice('/jobs/'.length));
@@ -68,7 +86,7 @@ export function App() {
 		return () => window.removeEventListener('hashchange', onHashChange);
 	}, []);
 
-	const active = route.startsWith('/jobs/') ? null : route;
+	const active = route === '/metrics' || route.startsWith('/metrics/') ? '/metrics' : route.startsWith('/jobs/') ? null : route;
 
 	return (
 		<div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">

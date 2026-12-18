@@ -45,9 +45,11 @@ function ago(date: Date): string {
 	return '';
 }
 
+export const dash = <span className="text-slate-400 dark:text-slate-500">—</span>;
+
 export function Time({ value }: { value: string | null }) {
 	if (!value) {
-		return <span className="text-slate-400 dark:text-slate-500">—</span>;
+		return dash;
 	}
 	const date = new Date(value);
 

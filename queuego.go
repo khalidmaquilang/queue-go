@@ -7,6 +7,7 @@ import (
 	"embed"
 	"io/fs"
 	"slices"
+	"sync"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -31,6 +32,9 @@ type Package struct {
 	rec       recorder
 	// connections are the queue connections the package tracks.
 	connections []string
+	// snapshotReadLogged keeps a missing snapshot table, which the dashboard
+	// polls into, to one log line.
+	snapshotReadLogged sync.Once
 }
 
 // New returns the package, applying each configure function in order.
@@ -46,8 +50,9 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	}
 	p.config = cfg
 	app.Services(p)
-	app.Commands(pruneCommand{pkg: p})
+	app.Commands(pruneCommand{pkg: p}, snapshotCommand{pkg: p}, clearMetricsCommand{pkg: p})
 	app.Schedule(p.schedulePrune)
+	app.Schedule(p.scheduleSnapshot)
 	app.Migrations(migrations.All...)
 	app.Listeners(laravel.Listen(onProcessed), laravel.Listen(onFailed))
 	if p.rec == nil {
