@@ -49,7 +49,15 @@ func (w *workCommand) Run(ctx context.Context, c *console.Console) error {
 	if err != nil {
 		return err
 	}
-	c.Infof("Running %d supervisors as %s. Press Ctrl+C to stop.", len(m.supervisors), m.name)
+	m.say = func(line string) {
+		printing.Lock()
+		defer printing.Unlock()
+		c.Info(line)
+	}
+	c.Infof("Running as %s. Press Ctrl+C to stop.", m.name)
+	for _, s := range m.supervisors {
+		c.Infof("%s on %s: %s, balance %s, max jobs %d", s.Name, s.Connection, strings.Join(s.Queues, ", "), s.Balance, s.MaxJobs)
+	}
 
 	return m.run(ctx, w.stopWhenEmpty)
 }
@@ -91,6 +99,7 @@ func printJob(c *console.Console, supervisor string, p queue.Processed, err erro
 type master struct {
 	name        string
 	report      func(supervisor string, p queue.Processed, err error)
+	say         func(line string)
 	terminate   time.Time // the terminate signal when the process started
 	startedAt   time.Time
 	supervisors []*supervisor
@@ -131,7 +140,7 @@ func newMaster(ctx context.Context, pkg *Package, report func(supervisor string,
 	if err != nil {
 		return nil, err
 	}
-	m := &master{name: host + "-" + strings.ToLower(str.Random(4)), report: report, startedAt: date.Now(ctx)}
+	m := &master{name: host + "-" + strings.ToLower(str.Random(4)), report: report, say: func(string) {}, startedAt: date.Now(ctx)}
 	q := queue.From(ctx)
 	for _, s := range pkg.config.Supervisors {
 		s.Connection = cmp.Or(s.Connection, q.DefaultConnection())
@@ -210,6 +219,7 @@ loop:
 				slog.ErrorContext(ctx, "queuego couldn't read its signals or write its heartbeat", "error", err)
 			}
 			if terminate {
+				m.say("Received a terminate signal.")
 				break loop
 			}
 		case <-rebalances.C:
@@ -245,6 +255,7 @@ func (m *master) drain(ctx context.Context) {
 		<-done
 		return
 	}
+	m.say(fmt.Sprintf("Waiting for %d running %s to finish.", running, str.Plural("job", running)))
 
 	beats := time.NewTicker(syncEvery)
 	defer beats.Stop()
@@ -270,12 +281,19 @@ func (m *master) sync(ctx context.Context) (terminate bool, err error) {
 	now := date.Now(ctx)
 
 	m.mu.Lock()
-	changed := false
+	var lines []string
 	for _, s := range m.supervisors {
 		paused := sig.pauseAll || sig.paused[s.Name]
-		changed = changed || paused != s.paused
+		if paused != s.paused {
+			change := "resumed"
+			if paused {
+				change = "paused"
+			}
+			lines = append(lines, fmt.Sprintf("Supervisor %s %s.", s.Name, change))
+		}
 		s.paused = paused
 	}
+	changed := len(lines) > 0
 	rows := m.rows(now, false)
 	if changed {
 		// A lane that was paused hasn't looked for jobs yet.
@@ -285,6 +303,9 @@ func (m *master) sync(ctx context.Context) (terminate bool, err error) {
 	m.mu.Unlock()
 	if changed {
 		m.wakeAll()
+	}
+	for _, line := range lines {
+		m.say(line)
 	}
 
 	return !sig.terminate.Equal(m.terminate), store{}.beat(ctx, rows)

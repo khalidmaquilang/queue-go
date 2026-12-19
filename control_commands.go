@@ -58,13 +58,23 @@ func (c statusCommand) Run(ctx context.Context, out *console.Console) error {
 	}
 	rows := make([][]string, len(o.Supervisors))
 	for i, s := range o.Supervisors {
-		queues := make([]string, len(s.Queues))
-		for j, q := range s.Queues {
-			queues[j] = fmt.Sprintf("%s %d/%d", q.Name, q.Running, q.Slots)
+		state, queues := StateRunning, make([]string, len(s.Queues))
+		if s.Paused {
+			state = StatePaused
 		}
-		rows[i] = []string{s.Process, s.Name, s.Connection, string(s.Balance), strings.Join(queues, ", ")}
+		for j, q := range s.Queues {
+			switch {
+			case s.Paused:
+				queues[j] = q.Name
+			case s.Balance == BalanceOff:
+				queues[j] = fmt.Sprintf("%s %d", q.Name, q.Running)
+			default:
+				queues[j] = fmt.Sprintf("%s %d/%d", q.Name, q.Running, q.Slots)
+			}
+		}
+		rows[i] = []string{s.Process, s.Name, string(state), s.Connection, string(s.Balance), strings.Join(queues, ", ")}
 	}
-	out.Table([]string{"Process", "Supervisor", "Connection", "Balance", "Queues"}, rows)
+	out.Table([]string{"Process", "Supervisor", "Status", "Connection", "Balance", "Queues"}, rows)
 
 	return nil
 }

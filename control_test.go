@@ -217,12 +217,17 @@ func TestTheStatusCommand(t *testing.T) {
 	client := newControlClient(t)
 	client.Command("queue-go:status").AssertFailed().AssertOutputContains("inactive")
 
-	beat(t, client.Context(), status("web-1", "default", client.Now(), false))
+	simple := status("web-2", "mail", client.Now(), false)
+	simple.Balance, simple.Queues = BalanceSimple, []SupervisorQueue{{Name: "mail", Slots: 2, Running: 1}}
+	beat(t, client.Context(), status("web-1", "default", client.Now(), false), simple)
 	client.Command("queue-go:status").AssertSuccessful().
-		AssertOutputContains("running").AssertOutputContains("web-1").AssertOutputContains("default 1/2")
+		AssertOutputContains("Status").AssertOutputContains("web-1").
+		AssertOutputContains("default 1").AssertOutputMissing("default 1/").AssertOutputContains("mail 1/2").
+		AssertOutputMissing("paused")
 
 	beat(t, client.Context(), status("web-1", "default", client.Now(), true))
-	client.Command("queue-go:status").AssertSuccessful().AssertOutputContains("paused")
+	client.Command("queue-go:status").AssertSuccessful().
+		AssertOutputContains("paused").AssertOutputMissing("default 1").AssertOutputContains("mail 1/2")
 }
 
 func TestThePauseContinueAndTerminateCommands(t *testing.T) {

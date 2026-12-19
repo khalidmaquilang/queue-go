@@ -48,7 +48,8 @@ func TestQueueGoRunsAJobToCompletion(t *testing.T) {
 	client := newSupervisorApp(t)
 	id := dispatchOn(t, client, "default", queuego.Succeeds{})
 
-	client.Command("queue-go --stop-when-empty").AssertSuccessful()
+	client.Command("queue-go --stop-when-empty").AssertSuccessful().
+		AssertErrorOutputContains("Running as ").AssertErrorOutputContains("default on database: default, balance off, max jobs 1")
 
 	if job := assertStatus(t, client, id, queuego.StatusCompleted); job.Attempts != 1 {
 		t.Fatalf("the job took %d attempts, want 1", job.Attempts)
