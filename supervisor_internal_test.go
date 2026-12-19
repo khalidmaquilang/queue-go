@@ -347,3 +347,50 @@ func TestALaneHeldBackByMaxJobsWakesWhenASlotIsFreed(t *testing.T) {
 	}
 	<-worked
 }
+
+func TestADrainingProcessStaysListed(t *testing.T) {
+	client := newMasterClient(t, Supervisor{Name: "default", Balance: BalanceSimple, Sleep: 10 * time.Millisecond})
+	client.FreezeSecond()
+	open := resetGate(t)
+	if _, err := queue.Dispatch(client.Context(), Gated{}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(client.Context())
+	defer cancel()
+	m := startMaster(t, ctx)
+
+	done := make(chan error, 1)
+	go func() { done <- m.run(ctx, false) }()
+	waitForRunning(t, 1)
+	cancel()
+	drained := SupervisorQueue{Name: "default", Running: 1}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if rows := liveRowsOf(t, client.Context()); len(rows) == 1 && rows[0].Queues[0] == drained {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the stopping process never reported %+v: %+v", drained, liveRowsOf(t, client.Context()))
+		}
+	}
+
+	client.Travel(liveFor + time.Second)
+	if err := m.drainBeat(context.WithoutCancel(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	if rows := liveRowsOf(t, client.Context()); len(rows) != 1 || rows[0].Queues[0] != drained {
+		t.Fatalf("the live rows are %+v while the job runs, want default with %+v", rows, drained)
+	}
+
+	open()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("run didn't return")
+	}
+	if rows := liveRowsOf(t, client.Context()); len(rows) != 0 {
+		t.Fatalf("the rows %+v are left after run returned", rows)
+	}
+}

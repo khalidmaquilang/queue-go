@@ -22,6 +22,7 @@ const (
 	syncEvery      = 2 * time.Second
 	rebalanceEvery = 3 * time.Second
 	maxReserveWait = time.Minute
+	forgetTimeout  = 5 * time.Second
 )
 
 type workCommand struct {
@@ -217,14 +218,46 @@ loop:
 	}
 	stop()
 	lanes.Wait()
-	m.jobs.Wait()
-	if err := (store{}).forgetProcess(jobCtx, m.name); err != nil {
+	m.drain(jobCtx)
+	forgetCtx, cancel := context.WithTimeout(jobCtx, forgetTimeout)
+	defer cancel()
+	if err := (store{}).forgetProcess(forgetCtx, m.name); err != nil {
 		slog.ErrorContext(ctx, "queuego couldn't delete its supervisor rows", "error", err)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	return m.err
+}
+
+// drain waits for the running jobs to finish, beating meanwhile so a stopping
+// process stays listed. The caller has stopped every lane, so no job starts.
+func (m *master) drain(ctx context.Context) {
+	done := make(chan struct{})
+	go func() {
+		m.jobs.Wait()
+		close(done)
+	}()
+	m.mu.Lock()
+	running := m.running
+	m.mu.Unlock()
+	if running == 0 {
+		<-done
+		return
+	}
+
+	beats := time.NewTicker(syncEvery)
+	defer beats.Stop()
+	for {
+		if err := m.drainBeat(ctx); err != nil {
+			slog.ErrorContext(ctx, "queuego couldn't write its heartbeat", "error", err)
+		}
+		select {
+		case <-done:
+			return
+		case <-beats.C:
+		}
+	}
 }
 
 // sync reads the signals, applies the pauses and writes the heartbeat rows. It
@@ -237,26 +270,13 @@ func (m *master) sync(ctx context.Context) (terminate bool, err error) {
 	now := date.Now(ctx)
 
 	m.mu.Lock()
-	rows := make([]SupervisorStatus, len(m.supervisors))
 	changed := false
-	for i, s := range m.supervisors {
+	for _, s := range m.supervisors {
 		paused := sig.pauseAll || sig.paused[s.Name]
 		changed = changed || paused != s.paused
 		s.paused = paused
-		rows[i] = SupervisorStatus{
-			Process: m.name, Name: s.Name, Connection: s.Connection, Balance: s.Balance, MaxJobs: s.MaxJobs,
-			Paused: s.paused, StartedAt: m.startedAt, BeatAt: now,
-		}
-		for _, l := range s.lanes {
-			for _, q := range l.queues {
-				slots := l.slots
-				if s.Balance == BalanceOff || s.paused {
-					slots = 0
-				}
-				rows[i].Queues = append(rows[i].Queues, SupervisorQueue{Name: q, Slots: slots, Running: l.running[q]})
-			}
-		}
 	}
+	rows := m.rows(now, false)
 	if changed {
 		// A lane that was paused hasn't looked for jobs yet.
 		m.forgetIdle()
@@ -268,6 +288,38 @@ func (m *master) sync(ctx context.Context) (terminate bool, err error) {
 	}
 
 	return !sig.terminate.Equal(m.terminate), store{}.beat(ctx, rows)
+}
+
+// drainBeat writes the heartbeat of a process that is stopping: no slots, only
+// the jobs still running. It reads no signals.
+func (m *master) drainBeat(ctx context.Context) error {
+	m.mu.Lock()
+	rows := m.rows(date.Now(ctx), true)
+	m.mu.Unlock()
+
+	return store{}.beat(ctx, rows)
+}
+
+// rows is the heartbeat of every supervisor. The caller holds m.mu.
+func (m *master) rows(now time.Time, stopping bool) []SupervisorStatus {
+	rows := make([]SupervisorStatus, len(m.supervisors))
+	for i, s := range m.supervisors {
+		rows[i] = SupervisorStatus{
+			Process: m.name, Name: s.Name, Connection: s.Connection, Balance: s.Balance, MaxJobs: s.MaxJobs,
+			Paused: s.paused, StartedAt: m.startedAt, BeatAt: now,
+		}
+		for _, l := range s.lanes {
+			for _, q := range l.queues {
+				slots := l.slots
+				if s.Balance == BalanceOff || s.paused || stopping {
+					slots = 0
+				}
+				rows[i].Queues = append(rows[i].Queues, SupervisorQueue{Name: q, Slots: slots, Running: l.running[q]})
+			}
+		}
+	}
+
+	return rows
 }
 
 // rebalance shares each auto supervisor's slots by its queues' pending jobs.
