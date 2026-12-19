@@ -8,40 +8,40 @@ function queueSummary(s: Supervisor): string {
 }
 
 export function Supervisors({ data, error, refresh }: Polled<SupervisorsOverview>) {
-	const [busy, setBusy] = useState<string | null>(null);
+	const [pending, setPending] = useState(false);
 	const [actionError, setActionError] = useState<Error | null>(null);
 
-	async function act(key: string, action: () => Promise<void>) {
-		setBusy(key);
+	async function act(action: () => Promise<void>) {
+		setPending(true);
 		try {
 			await action();
 			setActionError(null);
 		} catch (err) {
 			setActionError(err instanceof Error ? err : new Error(String(err)));
 		} finally {
-			setBusy(null);
+			setPending(false);
 			refresh();
 		}
 	}
 
 	const terminate = () => {
 		if (window.confirm('Stop every queue-go process? They only come back if a process manager restarts them.')) {
-			void act('terminate', terminateSupervisors);
+			void act(terminateSupervisors);
 		}
 	};
 
 	const actions: ReactNode = data && (
 		<div className="flex gap-2">
 			{data.paused ? (
-				<Button busy={busy === 'all'} onClick={() => act('all', () => continueSupervisors())}>
+				<Button disabled={pending} onClick={() => act(() => continueSupervisors())}>
 					Continue all
 				</Button>
 			) : (
-				<Button busy={busy === 'all'} onClick={() => act('all', () => pauseSupervisors())}>
+				<Button disabled={pending} onClick={() => act(() => pauseSupervisors())}>
 					Pause all
 				</Button>
 			)}
-			<Button kind="danger" busy={busy === 'terminate'} onClick={terminate}>
+			<Button kind="danger" disabled={pending} onClick={terminate}>
 				Terminate
 			</Button>
 		</div>
@@ -70,9 +70,8 @@ export function Supervisors({ data, error, refresh }: Polled<SupervisorsOverview
 								<td className={`${cell} tabular-nums`}>{s.max_jobs}</td>
 								<td className={cell}>
 									<Button
-										busy={busy === `s:${s.name}`}
-										disabled={data.paused}
-										onClick={() => act(`s:${s.name}`, () => (s.paused ? continueSupervisors(s.name) : pauseSupervisors(s.name)))}
+										disabled={pending || data.paused}
+										onClick={() => act(() => (s.paused ? continueSupervisors(s.name) : pauseSupervisors(s.name)))}
 									>
 										{s.paused ? 'Continue' : 'Pause'}
 										<span className="sr-only"> {s.name}</span>
