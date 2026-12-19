@@ -73,7 +73,10 @@ Depends on project 1. Design:
 
 - [ ] Verify the statistics queries and the migration on MySQL and
       MariaDB, and the supervisors migration and queries
-      (`queue_go_signals`, `queue_go_supervisors`).
+      (`queue_go_signals`, `queue_go_supervisors`): check how `beat_at`,
+      a second NOT NULL TIMESTAMP with no default, is created, and note
+      that TIMESTAMP's whole-second precision makes two terminate signals
+      in one second read as one.
 - [ ] Run the test suite, statistics included, against PostgreSQL in CI.
 
 ### Known gaps
@@ -154,8 +157,12 @@ projects 1 and 2 (balancing reads queue load). Design:
 - [ ] Run the test suite with the race detector (`go test -race ./...`):
       it has not been run on this branch, because the machine that built
       it has no C compiler.
-- [ ] A queue with `BalanceOff` reports no slots, so `queue-go:status`
-      shows `0/0` for it.
+
+### Known gaps
+
+- Upgrading without running `migrate` makes `GET /api/supervisors` fail
+  on each dashboard poll, and the hourly prune fail after it has pruned
+  the jobs, until the migration is run.
 
 ## Not planned
 

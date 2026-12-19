@@ -204,7 +204,7 @@ A batch is listed while queue-go still tracks one of its jobs, and leaves the li
 laravel queue-go
 ```
 
-It runs until you press Ctrl+C or send SIGTERM, or until `queue-go:terminate` is run. Then it stops taking jobs, waits for the jobs it is running, removes its status rows and exits with status 0. The `--stop-when-empty` flag makes it exit once the queues are empty, which suits a script or a test:
+It runs until you press Ctrl+C or send SIGTERM, or until `queue-go:terminate` is run. Then it stops taking jobs, waits for the jobs it is running, removes its status rows and exits with status 0. The `--stop-when-empty` flag makes it exit once nothing is running and the queues of every supervisor that is not paused are empty (so at once when every supervisor is paused), which suits a script or a test:
 
 ```shell
 laravel queue-go --stop-when-empty
@@ -256,11 +256,11 @@ These commands work from any machine that shares your database, and reach every 
 | `laravel queue-go:pause [supervisor]` | Stops every supervisor, or the named one, taking jobs. Running jobs finish. |
 | `laravel queue-go:continue [supervisor]` | Lifts the pause of everything, or of the named supervisor. |
 | `laravel queue-go:terminate` | Asks every running `queue-go` process to finish its jobs and exit. |
-| `laravel queue-go:status` | Prints `running`, `paused` or `inactive`, and a table of the live supervisors with each queue's running jobs over its slots (`0` slots for `BalanceOff`). |
+| `laravel queue-go:status` | Prints `running`, `paused` or `inactive`, and a table of the live supervisors: each one's status (`running` or `paused`) and each queue's running jobs over its slots, just the running jobs for `BalanceOff`, and just the queue names for a paused supervisor. |
 
-`queue-go:status` exits with 0 when running or paused and 1 when inactive, so a health check can use it. A name that is neither configured nor running fails with an error that lists the known supervisors. `queue-go:continue` with no name lifts only the pause of everything: a supervisor paused by name stays paused until continued by name. A pause outlives restarts until it is continued. A process terminates only for a `queue-go:terminate` made after it started, so a process you start afterwards keeps running.
+`queue-go:status` exits with 0 when running or paused and 1 when inactive, so a health check can use it. `queue-go:pause` with a name that is neither configured nor running fails with an error that lists the known supervisors. `queue-go:continue` takes any name, so the pause of a supervisor you have since removed can still be lifted. `queue-go:continue` with no name lifts only the pause of everything: a supervisor paused by name stays paused until continued by name. A pause outlives restarts until it is continued. A process terminates only for a `queue-go:terminate` made after it started, so a process you start afterwards keeps running.
 
-The signals live in the `queue_go_signals` table, and each process reports every supervisor it runs in `queue_go_supervisors` every two seconds. The status is read from the rows beaten in the last 15 seconds: **inactive** when there are none, **paused** when every one is paused, otherwise **running**. A clean stop deletes a process's own rows, and `queue-go:prune` deletes rows left by a crash. The Status tile on the Dashboard screen shows the same, and a Supervisors section lists each process with its supervisors: connection, balance mode, each queue's running jobs over its slots (just the running jobs for `BalanceOff`, which does not split slots between queues), and `MaxJobs`. It has Pause and Continue buttons for each supervisor, which act on that name on every machine, and Pause all (or Continue all) and Terminate buttons; terminating asks for confirmation. While everything is paused the per-supervisor buttons are disabled, because continuing one name does not lift the pause of everything. With nothing running, the section says that `queue-go` is not running and names the command. The buttons use the dashboard's access check.
+The signals live in the `queue_go_signals` table, and each process reports every supervisor it runs in `queue_go_supervisors` every two seconds. The status is read from the rows beaten in the last 15 seconds: **inactive** when there are none, **paused** when every one is paused, otherwise **running**. A stopping process stays listed, with no slots, until its running jobs finish; then it deletes its own rows, and `queue-go:prune` deletes rows left by a crash. The Status tile on the Dashboard screen shows the same, and a Supervisors section lists each process with its supervisors: connection, balance mode, each queue's running jobs over its slots (just the running jobs for `BalanceOff`, which does not split slots between queues), and `MaxJobs`. It has Pause and Continue buttons for each supervisor, which act on that name on every machine, and Pause all (or Continue all) and Terminate buttons; terminating asks for confirmation. While everything is paused the per-supervisor buttons are disabled, because continuing one name does not lift the pause of everything. With nothing running, the section says that `queue-go` is not running and names the command. The buttons use the dashboard's access check.
 
 #### In production
 
@@ -293,7 +293,8 @@ Limits to know:
 - Your application's scheduled ticks run inside `queue-go`, with the command host kind rather than the worker kind, so a tick filtered with `host.IsWorker()` does not run there.
 - The status rows are judged by the reader's clock against the writer's, so machines need roughly synchronised clocks.
 - A second Ctrl+C or SIGTERM stops the process at once, as it does for `queue:work`; the jobs it cut off run again when their reservation lapses.
-- A failed status write or signal read is logged, and the workers keep their last known state: a dashboard or database outage does not stop them. A reserve error makes a lane back off and try again.
+- A failed status write or signal read is logged, and the workers keep their last known state: a dashboard or database outage does not stop them. A reserve error makes a lane back off and try again; with `--stop-when-empty` the command exits with the error instead.
+- At the debug log level, the queries `queue-go` makes every two and three seconds (signals and status rows, and the queue sizes for `BalanceAuto`) are logged continuously.
 - On Laravel Cloud, keep the managed workers: Cloud scales them itself, and the dashboard then shows no supervisors.
 
 ### Configuration
