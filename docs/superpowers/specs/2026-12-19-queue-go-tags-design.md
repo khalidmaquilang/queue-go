@@ -119,6 +119,20 @@ show only the part after the last `/`. Neither is validated at startup.
   the job's name; the row is written with no tags. In a bulk push the
   other jobs keep their tags.
 
+Added after the branch review:
+
+- A push always writes the tags, whatever the row's status. A worker can
+  reserve, or even finish, a job before its push is recorded; the push
+  must not lose the tags then.
+- A tag containing a NUL byte or invalid UTF-8 is dropped too, since
+  PostgreSQL would reject the whole insert.
+- The `tags` column is written only when `Config.Tags` is set, so an
+  application that has not run the migration yet still tracks its jobs.
+  Its dashboard lists and job pages fail until it migrates.
+- The Dashboard screen's failed-jobs panel also shows the Tag box;
+  submitting it opens the filtered Failed screen.
+- The Tag box keeps keyboard focus after it is submitted.
+
 ### Reading
 
 - `GET /api/jobs` and `GET /api/failed` take an optional `tag` query
