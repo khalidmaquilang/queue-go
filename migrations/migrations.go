@@ -14,6 +14,7 @@ var All = []db.Migration{
 	{Name: "2026_12_20_000000_create_queue_go_snapshots_table", Run: createSnapshotsTable},
 	{Name: "2026_12_21_000000_index_queue_go_jobs_batch", Run: indexBatch},
 	{Name: "2026_12_22_000000_add_tags_to_queue_go_jobs", Run: addTags},
+	{Name: "2026_12_23_000000_create_queue_go_supervisor_tables", Run: createSupervisorTables},
 }
 
 func createTables(ctx context.Context) error {
@@ -92,5 +93,32 @@ func indexBatch(ctx context.Context) error {
 func addTags(ctx context.Context) error {
 	return schema.Alter(ctx, "queue_go_jobs", func(table *schema.Blueprint) {
 		table.Text("tags").Default("")
+	})
+}
+
+// createSupervisorTables holds the signals that pause and stop the workers, and
+// what each worker process reports about its supervisors.
+func createSupervisorTables(ctx context.Context) error {
+	err := schema.Create(ctx, "queue_go_signals", func(table *schema.Blueprint) {
+		table.String("name").Primary()
+		table.Timestamp("at")
+	})
+	if err != nil {
+		return err
+	}
+
+	return schema.Create(ctx, "queue_go_supervisors", func(table *schema.Blueprint) {
+		table.String("process")
+		table.String("name")
+		table.String("connection")
+		table.String("balance")
+		table.Integer("max_jobs")
+		table.Text("queues")
+		table.Boolean("paused")
+		table.Timestamp("started_at")
+		table.Timestamp("beat_at")
+
+		table.Primary("process", "name")
+		table.Index("beat_at")
 	})
 }

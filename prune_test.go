@@ -79,3 +79,29 @@ func TestThePruneCommandReportsItsCount(t *testing.T) {
 
 	client.Command("queue-go:prune").AssertSuccessful().AssertOutputContains("Deleted 1 jobs.")
 }
+
+func TestPruneRemovesDeadSupervisorRows(t *testing.T) {
+	client := newStoreClient(t)
+	ctx := client.Context()
+	now := client.Now()
+	for process, age := range map[string]time.Duration{"dead": 61 * time.Second, "slow": 30 * time.Second} {
+		if err := (store{}).beat(ctx, []SupervisorStatus{status(process, "default", now.Add(-age), false)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	deleted, err := From(ctx).Prune(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deleted != 0 {
+		t.Fatalf("deleted %d jobs, want 0", deleted)
+	}
+	processes, err := db.Table(supervisorsTable).Pluck[string](ctx, "process")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(processes, []string{"slow"}) {
+		t.Fatalf("rows left for %v, want only slow", processes)
+	}
+}
