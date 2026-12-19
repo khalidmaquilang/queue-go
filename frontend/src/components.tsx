@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { BatchStatus, Outcome, Status } from './api';
 
-const badgeColours: Record<Status | Outcome | BatchStatus, string> = {
+const badgeColours: Record<Status | Outcome | BatchStatus | 'paused', string> = {
 	pending: 'bg-slate-100 text-slate-700 ring-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-600',
 	delayed: 'bg-amber-50 text-amber-800 ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-700',
 	running: 'bg-sky-50 text-sky-800 ring-sky-300 dark:bg-sky-950 dark:text-sky-200 dark:ring-sky-700',
@@ -15,10 +15,11 @@ const badgeColours: Record<Status | Outcome | BatchStatus, string> = {
 	finished: 'bg-emerald-50 text-emerald-800 ring-emerald-300 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-700',
 	cancelled: 'bg-zinc-100 text-zinc-700 ring-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-600',
 	gone: 'bg-zinc-100 text-zinc-700 ring-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-600',
+	paused: 'bg-amber-50 text-amber-800 ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-700',
 	'missing models': 'bg-fuchsia-50 text-fuchsia-800 ring-fuchsia-300 dark:bg-fuchsia-950 dark:text-fuchsia-200 dark:ring-fuchsia-700',
 };
 
-export function Badge({ value }: { value: Status | Outcome | BatchStatus }) {
+export function Badge({ value }: { value: Status | Outcome | BatchStatus | 'paused' }) {
 	const colours = badgeColours[value] ?? badgeColours.pending;
 
 	return (
