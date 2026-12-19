@@ -2,6 +2,7 @@ package queuego
 
 import (
 	"encoding/json"
+	"net/http"
 	"reflect"
 	"testing"
 )
@@ -56,18 +57,22 @@ func TestSupervisorsPauseAndContinue(t *testing.T) {
 
 	client.PostJSON("/queue-go/api/supervisors/pause", map[string]string{"supervisor": "defualt"}).AssertNotFound().
 		AssertJSONPath("message", `unknown supervisor "defualt": known supervisors are default`)
-	client.PostJSON("/queue-go/api/supervisors/continue", map[string]string{"supervisor": "defualt"}).AssertNotFound()
+	client.PostJSON("/queue-go/api/supervisors/continue", map[string]string{"supervisor": "defualt"}).AssertNoContent()
 }
 
-func TestSupervisorsPauseToleratesAnyBody(t *testing.T) {
+func TestSupervisorsPauseRejectsAMistypedBody(t *testing.T) {
 	client := newControlClient(t)
 	client.Post("/queue-go/api/supervisors/pause", nil).AssertNoContent()
 	if !signalsOf(t, client).pauseAll {
 		t.Fatal("an empty body didn't pause everything")
 	}
-	client.PostJSON("/queue-go/api/supervisors/continue", "nope").AssertNoContent()
-	if signalsOf(t, client).pauseAll {
-		t.Fatal("a body that isn't an object didn't continue everything")
+
+	client.PostJSON("/queue-go/api/supervisors/continue", map[string]int{"supervisor": 5}).
+		AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("message", `the body must be a JSON object whose "supervisor" is a string`)
+	client.PostJSON("/queue-go/api/supervisors/continue", "nope").AssertStatus(http.StatusUnprocessableEntity)
+	client.PostBody("/queue-go/api/supervisors/continue", "text/plain", []byte("{nope")).AssertStatus(http.StatusUnprocessableEntity)
+	if !signalsOf(t, client).pauseAll {
+		t.Fatal("a mistyped body continued everything")
 	}
 }
 

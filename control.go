@@ -72,13 +72,11 @@ func (p *Package) Pause(ctx context.Context, supervisor string) error {
 }
 
 // Continue lifts the pause of supervisor. An empty name lifts only the pause of
-// everything: supervisors paused one by one stay paused.
+// everything: supervisors paused one by one stay paused. The name isn't
+// checked, so the pause of a supervisor since removed can still be lifted.
 func (p *Package) Continue(ctx context.Context, supervisor string) error {
 	name := "pause"
 	if supervisor != "" {
-		if err := p.checkSupervisor(ctx, supervisor); err != nil {
-			return err
-		}
 		name += ":" + supervisor
 	}
 	_, err := db.Table(signalsTable).WhereEq("name", name).Delete(defaultDatabase(ctx))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"go.laravel.com/web"
@@ -47,14 +48,18 @@ func (p *Package) supervisors(r *web.Request) *web.Response {
 }
 
 // supervisorAction runs act on the supervisor the body names, or on everything
-// when it names none; a body that isn't that JSON counts as naming none.
+// when it names none or is empty. Any other body is refused, so a mistake
+// never widens the action to everything.
 func supervisorAction(act func(ctx context.Context, supervisor string) error) web.Handler {
 	return func(r *web.Request) *web.Response {
 		var body struct {
 			Supervisor string `json:"supervisor"`
 		}
 		if r.Body != nil {
-			_ = json.NewDecoder(r.Body).Decode(&body)
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+				return web.JSON(map[string]string{"message": `the body must be a JSON object whose "supervisor" is a string`}).
+					WithStatus(http.StatusUnprocessableEntity)
+			}
 		}
 		if err := act(r, body.Supervisor); errors.Is(err, ErrUnknownSupervisor) {
 			return web.JSON(map[string]string{"message": err.Error()}).WithStatus(http.StatusNotFound)

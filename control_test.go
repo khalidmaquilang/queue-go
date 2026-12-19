@@ -109,6 +109,24 @@ func TestPausingAnUnknownSupervisorFails(t *testing.T) {
 	}
 }
 
+func TestContinueLiftsThePauseOfASupervisorThatIsGone(t *testing.T) {
+	client := newControlClient(t, Supervisor{Name: "default"})
+	ctx := client.Context()
+	pkg := From(ctx)
+	beat(t, ctx, status("web-1", "removed", client.Now(), false))
+	if err := pkg.Pause(ctx, "removed"); err != nil {
+		t.Fatal(err)
+	}
+	client.Travel(liveFor + time.Second)
+
+	if err := pkg.Continue(ctx, "removed"); err != nil {
+		t.Fatalf("continuing a supervisor that is no longer running failed: %v", err)
+	}
+	if s := signalsOf(t, client); len(s.paused) != 0 {
+		t.Fatalf("paused is still %v", s.paused)
+	}
+}
+
 func TestTerminateChangesTheSignal(t *testing.T) {
 	client := newControlClient(t)
 	ctx := client.Context()
@@ -251,7 +269,10 @@ func TestThePauseContinueAndTerminateCommands(t *testing.T) {
 		t.Fatal("default is still paused")
 	}
 	client.Command("queue-go:pause defualt").AssertFailed().AssertErrorOutputContains("unknown supervisor")
-	client.Command("queue-go:continue defualt").AssertFailed()
+	client.Command("queue-go:continue defualt").AssertSuccessful()
+	if s := signalsOf(t, client); s.pauseAll || len(s.paused) != 0 {
+		t.Fatalf("continuing an unknown supervisor changed the signals: %+v", s)
+	}
 
 	client.Command("queue-go:terminate").AssertSuccessful()
 	if signalsOf(t, client).terminate.IsZero() {
