@@ -154,3 +154,16 @@ func TestQueueGoLeavesNoRowsBehind(t *testing.T) {
 		t.Fatalf("after a run the state is %s with %d rows, want inactive with none", o.State, len(o.Supervisors))
 	}
 }
+
+func TestQueueGoTreatsEmptyQueuesAsTheDefaultQueue(t *testing.T) {
+	for _, balance := range []queuego.Balance{queuego.BalanceOff, queuego.BalanceSimple} {
+		t.Run(string(balance), func(t *testing.T) {
+			client := newSupervisorApp(t, queuego.Supervisor{Name: "default", Queues: []string{}, Balance: balance})
+			id := dispatchOn(t, client, "default", queuego.Succeeds{})
+
+			client.Command("queue-go --stop-when-empty").AssertSuccessful()
+
+			assertStatus(t, client, id, queuego.StatusCompleted)
+		})
+	}
+}

@@ -137,7 +137,7 @@ func newMaster(ctx context.Context, pkg *Package, report func(supervisor string,
 		if err := q.CheckConnection(s.Connection); err != nil {
 			return nil, fmt.Errorf("supervisor %s: %w", s.Name, err)
 		}
-		if s.Queues == nil {
+		if len(s.Queues) == 0 {
 			own, _ := q.QueueOf(s.Connection)
 			s.Queues = []string{own}
 		}
