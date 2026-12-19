@@ -23,15 +23,40 @@ func TestSupervisorsAPI(t *testing.T) {
 	var want any
 	if err := json.Unmarshal([]byte(`{"state": "running", "paused": false, "processes": [
 		{"name": "web-1-k3f9", "supervisors": [
-			{"name": "default", "connection": "database", "balance": "auto", "max_jobs": 10, "paused": false,
+			{"name": "default", "connection": "database", "balance": "auto", "max_jobs": 10, "paused": false, "pause_requested": false,
 			 "queues": [{"name": "high", "slots": 7, "running": 7}]}]},
 		{"name": "web-2-a1b2", "supervisors": [
-			{"name": "mail", "connection": "database", "balance": "off", "max_jobs": 2, "paused": true, "queues": []}]}]}`), &want); err != nil {
+			{"name": "mail", "connection": "database", "balance": "off", "max_jobs": 2, "paused": true, "pause_requested": false, "queues": []}]}]}`), &want); err != nil {
 		t.Fatal(err)
 	}
 	if got := client.GetJSON("/queue-go/api/supervisors").AssertOK().JSON[any](); !reflect.DeepEqual(got, want) {
 		t.Fatalf("the body is %v, want %v", got, want)
 	}
+}
+
+func TestSupervisorsAPIReportsTheRequestedPause(t *testing.T) {
+	client := newControlClient(t, Supervisor{Name: "default"}, Supervisor{Name: "mail"})
+	now := client.Now()
+	beat(t, client.Context(),
+		status("web-1", "default", now, false), status("web-1", "mail", now, false),
+		status("web-2", "default", now, true))
+
+	check := func(defaults, mail bool) {
+		t.Helper()
+		client.GetJSON("/queue-go/api/supervisors").AssertOK().
+			AssertJSONPath("processes.0.supervisors.0.pause_requested", defaults).
+			AssertJSONPath("processes.0.supervisors.0.paused", false).
+			AssertJSONPath("processes.0.supervisors.1.pause_requested", mail).
+			AssertJSONPath("processes.1.supervisors.0.pause_requested", defaults).
+			AssertJSONPath("processes.1.supervisors.0.paused", true)
+	}
+	check(false, false)
+	client.PostJSON("/queue-go/api/supervisors/pause", map[string]string{"supervisor": "default"}).AssertNoContent()
+	check(true, false)
+	client.PostJSON("/queue-go/api/supervisors/pause", nil).AssertNoContent()
+	check(true, true)
+	client.PostJSON("/queue-go/api/supervisors/continue", nil).AssertNoContent()
+	check(true, false)
 }
 
 func TestSupervisorsPauseAndContinue(t *testing.T) {

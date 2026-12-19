@@ -11,12 +11,13 @@ import (
 )
 
 type supervisorJSON struct {
-	Name       string            `json:"name"`
-	Connection string            `json:"connection"`
-	Balance    Balance           `json:"balance"`
-	MaxJobs    int               `json:"max_jobs"`
-	Paused     bool              `json:"paused"`
-	Queues     []SupervisorQueue `json:"queues"`
+	Name           string            `json:"name"`
+	Connection     string            `json:"connection"`
+	Balance        Balance           `json:"balance"`
+	MaxJobs        int               `json:"max_jobs"`
+	Paused         bool              `json:"paused"`
+	PauseRequested bool              `json:"pause_requested"`
+	Queues         []SupervisorQueue `json:"queues"`
 }
 
 type processJSON struct {
@@ -40,7 +41,8 @@ func (p *Package) supervisors(r *web.Request) *web.Response {
 			queues = []SupervisorQueue{}
 		}
 		last.Supervisors = append(last.Supervisors, supervisorJSON{
-			Name: s.Name, Connection: s.Connection, Balance: s.Balance, MaxJobs: s.MaxJobs, Paused: s.Paused, Queues: queues,
+			Name: s.Name, Connection: s.Connection, Balance: s.Balance, MaxJobs: s.MaxJobs, Paused: s.Paused,
+			PauseRequested: s.PauseRequested, Queues: queues,
 		})
 	}
 

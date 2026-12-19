@@ -156,6 +156,7 @@ export interface Supervisor {
 	balance: 'off' | 'simple' | 'auto';
 	max_jobs: number;
 	paused: boolean;
+	pause_requested: boolean;
 	queues: SupervisorQueue[];
 }
 

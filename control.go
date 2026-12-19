@@ -47,6 +47,7 @@ type SupervisorStatus struct {
 	MaxJobs                   int
 	Queues                    []SupervisorQueue
 	Paused                    bool
+	PauseRequested            bool // set only by Package.Supervisors: a heartbeat doesn't store it
 	StartedAt, BeatAt         time.Time
 }
 
@@ -100,6 +101,10 @@ func (p *Package) Supervisors(ctx context.Context) (Overview, error) {
 	rows, err := store{}.liveRows(ctx)
 	if err != nil {
 		return Overview{}, err
+	}
+
+	for i := range rows {
+		rows[i].PauseRequested = sig.pauseAll || sig.paused[rows[i].Name]
 	}
 
 	o := Overview{State: StateInactive, Paused: sig.pauseAll, Supervisors: rows}
