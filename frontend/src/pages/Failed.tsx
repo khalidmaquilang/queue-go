@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { deleteFailed, getFailed, retryAllFailed, retryFailed } from '../api';
-import { Button, cell, Empty, ErrorNotice, Loading, Pager, Section, shortName, Table, Time } from '../components';
+import { Button, cell, Empty, ErrorNotice, Loading, Pager, Section, shortName, Table, TagFilter, Time } from '../components';
 import { usePolling } from '../usePolling';
 
 type Confirming = { kind: 'delete'; id: string } | { kind: 'retry-all' } | null;
@@ -9,10 +9,10 @@ function firstLine(text: string): string {
 	return text.split('\n', 1)[0];
 }
 
-export function Failed() {
+export function Failed({ tag }: { tag: string }) {
 	const [page, setPage] = useState(1);
 	const { data, error, refresh } = usePolling(
-		useCallback(() => getFailed(page), [page]),
+		useCallback(() => getFailed(page, tag), [page, tag]),
 		3000,
 	);
 	const [busy, setBusy] = useState<Set<string>>(new Set());
@@ -52,7 +52,8 @@ export function Failed() {
 			return `Retried ${retried} ${retried === 1 ? 'job' : 'jobs'}.` + (failed > 0 ? ` ${failed} could not be retried.` : '');
 		});
 
-	const canRetryAll = data?.retryable && data.retryable_total > 0;
+	// retryable_total counts every failed job, not the filtered ones.
+	const canRetryAll = !tag && data?.retryable && data.retryable_total > 0;
 	const actions = canRetryAll ? (
 		confirming?.kind === 'retry-all' ? (
 			<div className="flex items-center gap-2 text-sm">
@@ -71,6 +72,7 @@ export function Failed() {
 
 	return (
 		<Section title="Failed jobs" actions={actions}>
+			<TagFilter path="/failed" tag={tag} />
 			{error && <ErrorNotice error={error} />}
 			{notice && (
 				<div
@@ -93,7 +95,7 @@ export function Failed() {
 				</p>
 			)}
 			{!data && !error && <Loading />}
-			{data && data.data.length === 0 && page === 1 && <Empty>No failed jobs</Empty>}
+			{data && data.data.length === 0 && page === 1 && <Empty>{tag ? 'No jobs with this tag.' : 'No failed jobs'}</Empty>}
 			{data && (data.data.length > 0 || page > 1) && (
 				<>
 					<Table head={data.retryable ? ['Job', 'Queue', 'Failed', 'Attempts', 'Error', 'Actions'] : ['Job', 'Queue', 'Failed', 'Attempts', 'Error']}>

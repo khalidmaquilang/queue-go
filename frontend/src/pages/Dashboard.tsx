@@ -99,7 +99,7 @@ export function Dashboard() {
 					</Table>
 				)}
 			</Section>
-			<Failed />
+			<Failed tag="" />
 		</>
 	);
 }

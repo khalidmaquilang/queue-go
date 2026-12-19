@@ -7,6 +7,7 @@ import { JobDetail } from './pages/JobDetail';
 import { Jobs } from './pages/Jobs';
 import { MetricDetail } from './pages/MetricDetail';
 import { Metrics } from './pages/Metrics';
+import { tagHref } from './components';
 
 const links = [
 	{ href: '#/', label: 'Dashboard' },
@@ -30,18 +31,18 @@ function decoded(text: string): string | null {
 	}
 }
 
-function Page({ route }: { route: string }) {
+function Page({ route, tag }: { route: string; tag: string }) {
 	if (route === '/') {
 		return <Dashboard />;
 	}
 	if (route === '/pending') {
-		return <Jobs key="pending" status="pending" />;
+		return <Jobs key={`pending?${tag}`} status="pending" tag={tag} />;
 	}
 	if (route === '/completed') {
-		return <Jobs key="completed" status="completed" />;
+		return <Jobs key={`completed?${tag}`} status="completed" tag={tag} />;
 	}
 	if (route === '/failed') {
-		return <Failed />;
+		return <Failed key={tag} tag={tag} />;
 	}
 	if (route === '/batches') {
 		return <Batches />;
@@ -86,7 +87,10 @@ function Page({ route }: { route: string }) {
 }
 
 export function App() {
-	const [route, setRoute] = useState(currentRoute);
+	const [fullRoute, setRoute] = useState(currentRoute);
+	// The query only carries the list filter; routes are matched on the path alone.
+	const [route, query = ''] = fullRoute.split(/\?(.*)/s);
+	const tag = ['/pending', '/completed', '/failed'].includes(route) ? (new URLSearchParams(query).get('tag') ?? '') : '';
 
 	useEffect(() => {
 		const onHashChange = () => {
@@ -109,11 +113,13 @@ export function App() {
 						<ul className="flex flex-wrap gap-1 text-sm">
 							{links.map((link) => {
 								const current = active === link.href.slice(1);
+								const path = link.href.slice(1);
+								const href = path === '/pending' || path === '/completed' || path === '/failed' ? tagHref(path, tag) : link.href;
 
 								return (
 									<li key={link.href}>
 										<a
-											href={link.href}
+											href={href}
 											aria-current={current ? 'page' : undefined}
 											className={`block rounded px-3 py-1.5 font-medium ${
 												current
@@ -131,7 +137,7 @@ export function App() {
 				</div>
 			</header>
 			<main className="mx-auto max-w-7xl px-4 py-6">
-				<Page route={route} />
+				<Page route={route} tag={tag} />
 			</main>
 		</div>
 	);

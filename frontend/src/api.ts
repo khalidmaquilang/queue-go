@@ -70,6 +70,7 @@ export interface Job {
 	finished_at: string | null;
 	attempts: number;
 	error: string;
+	tags: string[];
 }
 
 export interface ListedJob extends Job {
@@ -99,6 +100,7 @@ export interface FailedJob {
 	failed_at: string | null;
 	attempts: number;
 	retryable: boolean;
+	tags: string[];
 }
 
 export type BatchStatus = 'running' | 'finished' | 'cancelled' | 'gone';
@@ -203,16 +205,16 @@ export function getMetricSeries(kind: MetricKind, name: string): Promise<MetricS
 	return request('GET', `metrics/series?kind=${kind}&name=${encodeURIComponent(name)}`);
 }
 
-export function getJobs(status: 'pending' | 'completed', page: number): Promise<Page<ListedJob>> {
-	return request('GET', `jobs?status=${status}&page=${page}`);
+export function getJobs(status: 'pending' | 'completed', page: number, tag: string): Promise<Page<ListedJob>> {
+	return request('GET', `jobs?status=${status}&page=${page}${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`);
 }
 
 export function getJob(id: string): Promise<JobDetail> {
 	return request('GET', `jobs/${encodeURIComponent(id)}`);
 }
 
-export function getFailed(page: number): Promise<FailedPage> {
-	return request('GET', `failed?page=${page}`);
+export function getFailed(page: number, tag: string): Promise<FailedPage> {
+	return request('GET', `failed?page=${page}${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`);
 }
 
 export function retryFailed(id: string): Promise<void> {

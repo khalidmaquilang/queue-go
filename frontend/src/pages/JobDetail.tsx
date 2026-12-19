@@ -1,6 +1,6 @@
 import { useCallback, type ReactNode } from 'react';
 import { ApiError, getJob } from '../api';
-import { Badge, cell, duration, Empty, ErrorNotice, Loading, Section, Table, Time } from '../components';
+import { Badge, cell, duration, Empty, ErrorNotice, Loading, Section, Table, tagHref, Time } from '../components';
 import { usePolling } from '../usePolling';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -61,6 +61,17 @@ export function JobDetail({ id }: { id: string }) {
 								<Time value={null} />
 							)}
 						</Field>
+						{job.tags.length > 0 && (
+							<Field label="Tags">
+								<div className="flex flex-wrap gap-x-3 gap-y-1">
+									{job.tags.map((tag) => (
+										<a key={tag} href={tagHref('/pending', tag)} className="font-mono text-blue-700 hover:underline dark:text-blue-400">
+											{tag}
+										</a>
+									))}
+								</div>
+							</Field>
+						)}
 						<Field label="Dispatched">
 							<Time value={job.dispatched_at} />
 						</Field>

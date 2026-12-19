@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import type { BatchStatus, Outcome, Status } from './api';
 
 const badgeColours: Record<Status | Outcome | BatchStatus, string> = {
@@ -230,5 +230,43 @@ export function Pager({
 				</button>
 			</div>
 		</nav>
+	);
+}
+
+type TagPath = '/pending' | '/completed' | '/failed';
+
+export function tagHref(path: TagPath, tag: string): string {
+	return tag ? `#${path}?tag=${encodeURIComponent(tag)}` : `#${path}`;
+}
+
+export function TagFilter({ path, tag }: { path: TagPath; tag: string }) {
+	const [value, setValue] = useState(tag);
+
+	function submit(event: FormEvent) {
+		event.preventDefault();
+		window.location.hash = tagHref(path, value.trim());
+	}
+
+	return (
+		<form onSubmit={submit} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+			<label htmlFor="tag-filter" className="font-medium">
+				Tag
+			</label>
+			<input
+				id="tag-filter"
+				type="text"
+				value={value}
+				onChange={(event) => setValue(event.target.value)}
+				className="rounded border border-slate-300 bg-white px-2 py-1 font-mono text-sm dark:border-slate-700 dark:bg-slate-800"
+			/>
+			<button type="submit" className={`rounded border px-2 py-1 text-xs font-medium ${buttonStyles.plain}`}>
+				Filter
+			</button>
+			{tag && (
+				<a href={tagHref(path, '')} className="text-blue-700 underline dark:text-blue-400">
+					Clear
+				</a>
+			)}
+		</form>
 	);
 }
