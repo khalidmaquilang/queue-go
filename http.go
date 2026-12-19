@@ -54,6 +54,10 @@ func (p *Package) routes(route *routing.Router) {
 	g.Post("/api/failed/retry", p.retryAll).Name("queue-go.failed.retry-all")
 	g.Post("/api/failed/{id}/retry", p.retry).Name("queue-go.failed.retry")
 	g.Delete("/api/failed/{id}", p.forget).Name("queue-go.failed.forget")
+	g.Get("/api/supervisors", p.supervisors).Name("queue-go.supervisors")
+	g.Post("/api/supervisors/pause", supervisorAction(p.Pause)).Name("queue-go.supervisors.pause")
+	g.Post("/api/supervisors/continue", supervisorAction(p.Continue)).Name("queue-go.supervisors.continue")
+	g.Post("/api/supervisors/terminate", p.terminate).Name("queue-go.supervisors.terminate")
 }
 
 func (p *Package) dashboard(r *web.Request) *web.Response {

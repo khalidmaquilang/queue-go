@@ -12,9 +12,15 @@ import (
 
 func newControlClient(t *testing.T, supervisors ...Supervisor) *laraveltest.Client {
 	t.Helper()
+
+	return controlClientIn(t, "local", supervisors...)
+}
+
+func controlClientIn(t *testing.T, env string, supervisors ...Supervisor) *laraveltest.Client {
+	t.Helper()
 	pkg := New(func(cfg *Config) { cfg.Supervisors = supervisors })
 	client := laraveltest.New(t, AppOptions(pkg),
-		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}),
+		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:", "APP_ENV": env, "APP_URL": "http://example.com"}),
 		laraveltest.RefreshDatabase,
 	)
 	client.FreezeSecond()
@@ -89,6 +95,10 @@ func TestPausingAnUnknownSupervisorFails(t *testing.T) {
 	if !errors.Is(err, ErrUnknownSupervisor) || !strings.Contains(err.Error(), "default") {
 		t.Fatalf("error is %v, want an unknown supervisor error naming default", err)
 	}
+	beat(t, ctx, status("old", "gone", client.Now().Add(-16*time.Second), false))
+	if err := pkg.Pause(ctx, "gone"); !errors.Is(err, ErrUnknownSupervisor) {
+		t.Fatalf("error is %v, want a supervisor beaten 16 seconds ago to be unknown", err)
+	}
 	if s, _ := (store{}).signals(ctx); len(s.paused) != 0 {
 		t.Fatalf("stored %v", s.paused)
 	}
@@ -161,6 +171,10 @@ func TestSupervisorsOverview(t *testing.T) {
 		t.Fatalf("queues are %+v", q)
 	}
 
+	beat(t, ctx, status("web-2", "default", now, true))
+	if o := overview(); o.State != StateRunning {
+		t.Fatalf("state is %q, want running while one row isn't paused", o.State)
+	}
 	beat(t, ctx, status("web-2", "default", now, true), status("web-1", "default", now, true))
 	if o := overview(); o.State != StatePaused {
 		t.Fatalf("state is %q, want paused", o.State)
@@ -186,5 +200,56 @@ func TestSupervisorsOverview(t *testing.T) {
 	}
 	if o := overview(); len(o.Supervisors) != 1 || o.Supervisors[0].Process != "web-2" {
 		t.Fatalf("overview is %+v, want only web-2", o)
+	}
+}
+
+func signalsOf(t *testing.T, client *laraveltest.Client) signals {
+	t.Helper()
+	s, err := store{}.signals(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return s
+}
+
+func TestTheStatusCommand(t *testing.T) {
+	client := newControlClient(t)
+	client.Command("queue-go:status").AssertFailed().AssertOutputContains("inactive")
+
+	beat(t, client.Context(), status("web-1", "default", client.Now(), false))
+	client.Command("queue-go:status").AssertSuccessful().
+		AssertOutputContains("running").AssertOutputContains("web-1").AssertOutputContains("default 1/2")
+
+	beat(t, client.Context(), status("web-1", "default", client.Now(), true))
+	client.Command("queue-go:status").AssertSuccessful().AssertOutputContains("paused")
+}
+
+func TestThePauseContinueAndTerminateCommands(t *testing.T) {
+	client := newControlClient(t, Supervisor{Name: "default"})
+
+	client.Command("queue-go:pause").AssertSuccessful()
+	if !signalsOf(t, client).pauseAll {
+		t.Fatal("everything isn't paused")
+	}
+	client.Command("queue-go:continue").AssertSuccessful()
+	if signalsOf(t, client).pauseAll {
+		t.Fatal("everything is still paused")
+	}
+
+	client.Command("queue-go:pause default").AssertSuccessful()
+	if !signalsOf(t, client).paused["default"] {
+		t.Fatal("default isn't paused")
+	}
+	client.Command("queue-go:continue default").AssertSuccessful()
+	if signalsOf(t, client).paused["default"] {
+		t.Fatal("default is still paused")
+	}
+	client.Command("queue-go:pause defualt").AssertFailed().AssertErrorOutputContains("unknown supervisor")
+	client.Command("queue-go:continue defualt").AssertFailed()
+
+	client.Command("queue-go:terminate").AssertSuccessful()
+	if signalsOf(t, client).terminate.IsZero() {
+		t.Fatal("terminate wasn't signalled")
 	}
 }
