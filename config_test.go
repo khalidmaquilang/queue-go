@@ -1,6 +1,7 @@
 package queuego_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +104,90 @@ func TestABadSettingFromCodeNamesTheVariable(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "QUEUE_GO_PATH") {
 		t.Fatalf("got %v, want an error naming QUEUE_GO_PATH", err)
+	}
+}
+
+func TestSupervisorDefaults(t *testing.T) {
+	got := queuego.From(newApp(t).Context()).Config().Supervisors
+
+	want := []queuego.Supervisor{{Name: "default", Balance: queuego.BalanceOff, MaxJobs: 1, MinJobs: 1, Sleep: 3 * time.Second}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("supervisors are %+v, want %+v", got, want)
+	}
+}
+
+func TestTheDefaultSupervisorReadsMaxJobs(t *testing.T) {
+	env := laraveltest.Env(map[string]string{"QUEUE_GO_MAX_JOBS": "8"})
+
+	if got := queuego.From(newApp(t, env).Context()).Config().Supervisors[0].MaxJobs; got != 8 {
+		t.Fatalf("MaxJobs is %d, want 8", got)
+	}
+
+	pkg := queuego.New(func(cfg *queuego.Config) { cfg.Supervisors = []queuego.Supervisor{{Name: "mail"}} })
+	client := laraveltest.New(t, queuego.AppOptions(pkg), laraveltest.Env(map[string]string{
+		"DATABASE_URL":      "sqlite::memory:",
+		"QUEUE_GO_MAX_JOBS": "8",
+	}))
+	if got := queuego.From(client.Context()).Config().Supervisors[0].MaxJobs; got != 1 {
+		t.Fatalf("MaxJobs is %d, want 1 when Supervisors is set in code", got)
+	}
+}
+
+func TestSupervisorZeroValuesAreFilledIn(t *testing.T) {
+	in := []queuego.Supervisor{{Name: "mail"}}
+	pkg := queuego.New(func(cfg *queuego.Config) { cfg.Supervisors = in })
+	client := laraveltest.New(t, queuego.AppOptions(pkg), laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}))
+
+	got := queuego.From(client.Context()).Config().Supervisors
+	want := []queuego.Supervisor{{Name: "mail", Balance: queuego.BalanceOff, MaxJobs: 1, MinJobs: 1, Sleep: 3 * time.Second}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("supervisors are %+v, want %+v", got, want)
+	}
+	if in[0].MaxJobs != 0 {
+		t.Fatal("the caller's slice was changed")
+	}
+}
+
+func TestABadSupervisorStopsTheApplication(t *testing.T) {
+	tests := map[string][]queuego.Supervisor{
+		"empty name":       {{}},
+		"name with space":  {{Name: "a b"}},
+		"same name twice":  {{Name: "a"}, {Name: "a"}},
+		"empty queue":      {{Name: "a", Queues: []string{""}}},
+		"repeated queue":   {{Name: "a", Queues: []string{"x", "x"}}},
+		"unknown balance":  {{Name: "a", Balance: "fast"}},
+		"negative max":     {{Name: "a", MaxJobs: -1}},
+		"negative min":     {{Name: "a", MinJobs: -1}},
+		"negative sleep":   {{Name: "a", Sleep: -1}},
+		"simple too small": {{Name: "a", Balance: queuego.BalanceSimple, Queues: []string{"x", "y", "z"}, MaxJobs: 2}},
+		"auto too small":   {{Name: "a", Balance: queuego.BalanceAuto, Queues: []string{"x", "y"}, MinJobs: 3, MaxJobs: 5}},
+	}
+	for name, supervisors := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := laravel.New(laravel.Options{
+				Config:   laraveltest.Config(),
+				Env:      config.NewEnv(nil),
+				Packages: []laravel.Package{queuego.New(func(cfg *queuego.Config) { cfg.Supervisors = supervisors })},
+			})
+
+			if err == nil || !strings.Contains(err.Error(), "Supervisors[") {
+				t.Fatalf("got %v, want an error naming the supervisor", err)
+			}
+		})
+	}
+}
+
+func TestTwoSupervisorsMayShareAQueue(t *testing.T) {
+	_, err := laravel.New(laravel.Options{
+		Config: laraveltest.Config(),
+		Env:    config.NewEnv(nil),
+		Packages: []laravel.Package{queuego.New(func(cfg *queuego.Config) {
+			cfg.Supervisors = []queuego.Supervisor{{Name: "a", Queues: []string{"x"}}, {Name: "b", Queues: []string{"x"}}}
+		})},
+	})
+
+	if err != nil {
+		t.Fatalf("startup failed: %v", err)
 	}
 }
 
