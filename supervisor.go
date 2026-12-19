@@ -117,6 +117,7 @@ type lane struct {
 	taken   int            // slots reserving or running a job
 	running map[string]int // jobs running, by queue
 	idle    bool           // found nothing since a job last finished
+	capped  bool           // refused a slot because its supervisor ran MaxJobs
 	wake    chan struct{}
 }
 
@@ -320,9 +321,9 @@ func (m *master) work(ctx, jobCtx context.Context, s *supervisor, l *lane) {
 			m.start(l, job.Queue())
 			m.jobs.Go(func() { m.process(jobCtx, s, l, job) })
 		case ctx.Err() != nil:
-			m.release(l, false)
+			m.release(s, l, false)
 		case err != nil:
-			m.release(l, false)
+			m.release(s, l, false)
 			if m.stopWhenEmpty {
 				m.fail(err)
 				return
@@ -332,7 +333,7 @@ func (m *master) work(ctx, jobCtx context.Context, s *supervisor, l *lane) {
 			wait(ctx, nil, errorWait)
 		default:
 			errorWait = 0
-			m.release(l, true)
+			m.release(s, l, true)
 			if m.stopWhenEmpty {
 				wait(ctx, l.wake, -1)
 			} else {
@@ -365,6 +366,7 @@ func (m *master) take(s *supervisor, l *lane) bool {
 		taken += other.taken
 	}
 	if taken >= s.MaxJobs {
+		l.capped = true
 		return false
 	}
 	l.taken++
@@ -381,13 +383,24 @@ func (m *master) start(l *lane, queueName string) {
 }
 
 // release frees a slot whose reserve took nothing.
-func (m *master) release(l *lane, empty bool) {
+func (m *master) release(s *supervisor, l *lane, empty bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	l.taken--
 	if empty {
 		l.idle = true
 		m.settle()
+	}
+	// Only lanes the cap refused are woken: waking every lane would let two
+	// empty lanes wake each other without end.
+	for _, other := range s.lanes {
+		if other.capped {
+			other.capped = false
+			select {
+			case other.wake <- struct{}{}:
+			default:
+			}
+		}
 	}
 }
 

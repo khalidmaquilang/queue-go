@@ -316,3 +316,34 @@ func TestAFailedSizeSplitsEvenly(t *testing.T) {
 		t.Fatalf("the failed size wasn't logged:\n%s", &logs)
 	}
 }
+
+func TestALaneHeldBackByMaxJobsWakesWhenASlotIsFreed(t *testing.T) {
+	client := newMasterClient(t, Supervisor{Name: "default", Queues: []string{"high", "default"}, Balance: BalanceAuto, MaxJobs: 2, Sleep: 10 * time.Millisecond})
+	m := startMaster(t, client.Context())
+	s := m.supervisors[0]
+	high, low := s.lanes[0], s.lanes[1]
+	ctx, stop := context.WithCancel(client.Context())
+	defer stop()
+	m.mu.Lock()
+	m.stopWhenEmpty, m.stop = true, stop
+	// high has two reserves in flight from its share before a rebalance.
+	high.slots, high.taken = 2, 2
+	m.mu.Unlock()
+
+	worked := make(chan struct{})
+	go func() {
+		defer close(worked)
+		m.work(ctx, context.WithoutCancel(ctx), s, low)
+	}()
+	// Let the default lane be refused by the cap and park.
+	time.Sleep(50 * time.Millisecond)
+	m.release(s, high, true)
+	m.release(s, high, true)
+
+	select {
+	case <-ctx.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("the run never stopped: the default lane wasn't woken when high freed its slots")
+	}
+	<-worked
+}
