@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -137,7 +138,7 @@ func (s store) tag(ctx context.Context, row db.Values, connection, queue string,
 			slog.ErrorContext(ctx, "queuego couldn't tag a job", "job", p.Name, "error", fmt.Errorf("panic: %v", r))
 		}
 	}()
-	row["tags"] = wrapTags(s.tags(Job{ID: p.ID, Name: p.Name, Connection: connection, Queue: queue, Data: p.Data, BatchID: p.BatchID}))
+	row["tags"] = wrapTags(s.tags(Job{ID: p.ID, Name: p.Name, Connection: connection, Queue: queue, Data: p.Data, BatchID: p.BatchID, DispatchedAt: row["dispatched_at"].(time.Time)}))
 }
 
 // wrapTags is the stored form of tags: each one between newlines.
@@ -145,7 +146,7 @@ func wrapTags(tags []string) string {
 	var kept []string
 	for _, tag := range tags {
 		tag = strings.TrimSpace(tag)
-		if tag != "" && !strings.Contains(tag, "\n") && !slices.Contains(kept, tag) {
+		if tag != "" && !strings.ContainsAny(tag, "\n\x00") && utf8.ValidString(tag) && !slices.Contains(kept, tag) {
 			kept = append(kept, tag)
 		}
 	}
@@ -170,7 +171,10 @@ func unwrapTags(stored string) []string {
 func upsertPushed(ctx context.Context, rows []db.Values) error {
 	set := db.Values{}
 	for column := range rows[0] {
-		if column != "id" {
+		if column == "tags" {
+			// Only a push carries tags, so a push that arrives late still stores them.
+			set[column] = db.Excluded(column)
+		} else if column != "id" {
 			set[column] = ifStatus(column, db.Excluded(column), StatusPending, StatusDelayed, StatusFailed)
 		}
 	}

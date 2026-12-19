@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { BatchStatus, Outcome, Status } from './api';
 
 const badgeColours: Record<Status | Outcome | BatchStatus, string> = {
@@ -239,12 +239,25 @@ export function tagHref(path: TagPath, tag: string): string {
 	return tag ? `#${path}?tag=${encodeURIComponent(tag)}` : `#${path}`;
 }
 
+// Changing the tag or the screen remounts the form, so the box submitted from takes focus on the next mount.
+let refocus = false;
+
 export function TagFilter({ path, tag }: { path: TagPath; tag: string }) {
 	const [value, setValue] = useState(tag);
+	const input = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		if (refocus) {
+			refocus = false;
+			input.current?.focus();
+		}
+	}, []);
 
 	function submit(event: FormEvent) {
 		event.preventDefault();
-		window.location.hash = tagHref(path, value.trim());
+		const next = value.trim();
+		refocus = next !== tag || !window.location.hash.startsWith(`#${path}`);
+		window.location.hash = tagHref(path, next);
 	}
 
 	return (
@@ -254,6 +267,7 @@ export function TagFilter({ path, tag }: { path: TagPath; tag: string }) {
 			</label>
 			<input
 				id="tag-filter"
+				ref={input}
 				type="text"
 				value={value}
 				onChange={(event) => setValue(event.target.value)}

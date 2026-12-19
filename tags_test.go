@@ -30,7 +30,7 @@ func TestAPushedJobStoresItsTags(t *testing.T) {
 	client := taggedApp(t, func(job queuego.Job) []string {
 		seen = job
 
-		return []string{" user:5 ", "", "user:5", "a\nb", "Invoice"}
+		return []string{" user:5 ", "", "user:5", "a\nb", "a\x00b", "bad\xffutf", "Invoice"}
 	})
 
 	id := dispatch(t, client, queuego.Succeeds{})
@@ -38,8 +38,8 @@ func TestAPushedJobStoresItsTags(t *testing.T) {
 	if got := tagsOf(t, client, id); !slices.Equal(got, []string{"user:5", "Invoice"}) {
 		t.Fatalf("the tags are %q, want [user:5 Invoice]", got)
 	}
-	if seen.Name == "" || seen.Connection != "database" || seen.Queue == "" || len(seen.Data) == 0 {
-		t.Fatalf("Tags was given %+v, want the name, connection, queue and data", seen)
+	if seen.Name == "" || seen.Connection != "database" || seen.Queue == "" || len(seen.Data) == 0 || seen.DispatchedAt.IsZero() {
+		t.Fatalf("Tags was given %+v, want the name, connection, queue, data and dispatch time", seen)
 	}
 }
 

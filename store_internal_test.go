@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -671,5 +672,31 @@ func TestBatchJobs(t *testing.T) {
 	}
 	if total != 0 || len(jobs) != 0 {
 		t.Fatalf("an unknown batch has %d jobs, total %d", len(jobs), total)
+	}
+}
+
+func TestALatePushStillStoresItsTags(t *testing.T) {
+	for _, settle := range []bool{false, true} {
+		ctx := newStoreContext(t)
+		s := store{tags: func(Job) []string { return []string{"late"} }}
+		if err := s.recordReserve(ctx, "database", "default", payloadFor("01a"), 1); err != nil {
+			t.Fatal(err)
+		}
+		want := StatusRunning
+		if settle {
+			want = StatusCompleted
+			if err := s.recordSettled(ctx, payloadFor("01a")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.recordPush(ctx, "database", "default", payloadFor("01a"), 0); err != nil {
+			t.Fatal(err)
+		}
+
+		job, _ := mustFind(t, ctx, "01a")
+		assertStatus(t, job, want)
+		if !slices.Equal(job.Tags, []string{"late"}) {
+			t.Fatalf("settled=%v: tags are %q, want [late]", settle, job.Tags)
+		}
 	}
 }

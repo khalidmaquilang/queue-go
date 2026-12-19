@@ -168,7 +168,7 @@ queuego.New(func(cfg *queuego.Config) {
 })
 ```
 
-Each tag is trimmed. An empty tag, a repeat and a tag that contains a newline are dropped.
+Each tag is trimmed. An empty tag, a repeat and a tag that contains a newline or a NUL byte or isn't valid UTF-8 are dropped.
 
 `Tags` runs once for each job when it is pushed (for each job of a bulk push too), in the process that dispatches it, and never when a worker picks the job up. Keep it quick and free of side effects. A panic in it is logged and the job is tracked without tags. A job retried from Failed is tagged again, and a job pushed before you set the function has no tags.
 

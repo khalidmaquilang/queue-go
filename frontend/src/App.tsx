@@ -90,7 +90,7 @@ export function App() {
 	const [fullRoute, setRoute] = useState(currentRoute);
 	// The query only carries the list filter; routes are matched on the path alone.
 	const [route, query = ''] = fullRoute.split(/\?(.*)/s);
-	const tag = ['/pending', '/completed', '/failed'].includes(route) ? (new URLSearchParams(query).get('tag') ?? '') : '';
+	const tag = ['/pending', '/completed', '/failed'].includes(route) ? (new URLSearchParams(query).get('tag') ?? '').trim() : '';
 
 	useEffect(() => {
 		const onHashChange = () => {

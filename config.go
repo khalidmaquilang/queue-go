@@ -45,8 +45,8 @@ type Config struct {
 	AlertRoutes notification.Routes
 	// Tags names the tags a job is stored with when it is dispatched, such as
 	// "user:5". Nil stores none, and the tags column need not exist. A tag is
-	// trimmed, and an empty tag, a repeat or one containing a newline is
-	// dropped.
+	// trimmed, and an empty tag, a repeat, one containing a newline or a NUL
+	// byte, or one that isn't valid UTF-8 is dropped.
 	Tags func(job Job) []string
 	// Silenced lists full job names whose completed jobs the dashboard leaves
 	// out of the Completed list.
