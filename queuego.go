@@ -57,7 +57,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	app.Migrations(migrations.All...)
 	app.Listeners(laravel.Listen(onProcessed), laravel.Listen(onFailed))
 	if p.rec == nil {
-		p.rec = store{}
+		p.rec = store{tags: cfg.Tags}
 	}
 	appCfg := app.Config()
 	p.connections = nil

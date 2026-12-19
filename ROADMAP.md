@@ -8,11 +8,11 @@ starts, and each gets its own design before any code is written.
 | --- | --- | --- |
 | 1 | Job tracking and dashboard | Merged ([#1](https://github.com/khalidmaquilang/queue-go/pull/1)), not yet released |
 | 2 | Statistics | Merged ([#2](https://github.com/khalidmaquilang/queue-go/pull/2)), not yet released |
-| 3 | Batches, alerts, tags and silencing | Batches merged ([#3](https://github.com/khalidmaquilang/queue-go/pull/3)); alerts built on `feature/alerts`; tags planned |
+| 3 | Batches, alerts, tags and silencing | Batches merged ([#3](https://github.com/khalidmaquilang/queue-go/pull/3)); alerts merged ([#4](https://github.com/khalidmaquilang/queue-go/pull/4)); tags and silencing built on `feature/tags` |
 | 4 | Supervisors | Planned |
 
-Project 3's tags slice and project 4 are scope outlines, not designs. Details will change when
-each one is designed.
+Project 4 is a scope outline, not a design. Details will change when it is
+designed.
 
 ## 1. Job tracking and dashboard
 
@@ -98,17 +98,19 @@ alerts on wait time are better with project 2.
    - Batch screen: counts, the batch's jobs, retry failed and cancel,
      using the framework's `RetryBatch` and `CancelBatch`.
    - A batch is listed while queue-go tracks one of its jobs.
-2. **Alerts.** Built on `feature/alerts`, not yet released. Design:
+2. **Alerts.** Merged to `main` ([#4](https://github.com/khalidmaquilang/queue-go/pull/4)), not yet released. Design:
    [alerts design](docs/superpowers/specs/2026-12-19-queue-go-alerts-design.md).
    - A queue whose wait passes its threshold raises a `LongWait` event,
      and a mail, Slack or SMS notification when routes are set.
    - Checked every minute by `queue-go:alert`; a queue that stays slow
      alerts again every `AlertEvery`.
-3. **Tags and silencing.** Planned.
-   - Tag jobs, filter by tag, and monitor a tag.
-   - Silence noisy job types so they stay out of the completed list.
-   - Open question: how a job declares its tags, given the driver only
-     sees the stored payload.
+3. **Tags and silencing.** Built on `feature/tags`, not yet released. Design:
+   [tags design](docs/superpowers/specs/2026-12-19-queue-go-tags-design.md).
+   - `Config.Tags` returns a job's tags when it is pushed; they show on
+     the job page, and the Pending, Completed and Failed screens filter
+     by one tag.
+   - `Config.Silenced` keeps noisy job types out of the Completed list.
+   - Tried on SQLite and PostgreSQL; MySQL and MariaDB are not verified.
 
 ## 4. Supervisors
 

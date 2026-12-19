@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { getJobs, type ListedJob } from '../api';
-import { Badge, cell, duration, Empty, ErrorNotice, Loading, Pager, Section, shortName, Table, Time } from '../components';
+import { Badge, cell, duration, Empty, ErrorNotice, Loading, Pager, Section, shortName, Table, TagFilter, Time } from '../components';
 import { usePolling } from '../usePolling';
 
 function waitedOrRan(job: ListedJob, batch: boolean): string {
@@ -48,10 +48,10 @@ export function JobsTable({ jobs, completed, batch = false }: { jobs: ListedJob[
 	);
 }
 
-export function Jobs({ status }: { status: 'pending' | 'completed' }) {
+export function Jobs({ status, tag }: { status: 'pending' | 'completed'; tag: string }) {
 	const [page, setPage] = useState(1);
 	const { data, error } = usePolling(
-		useCallback(() => getJobs(status, page), [status, page]),
+		useCallback(() => getJobs(status, page, tag), [status, page, tag]),
 		3000,
 	);
 	const title = status === 'pending' ? 'Pending jobs' : 'Completed jobs';
@@ -59,9 +59,10 @@ export function Jobs({ status }: { status: 'pending' | 'completed' }) {
 
 	return (
 		<Section title={title}>
+			<TagFilter path={`/${status}`} tag={tag} />
 			{error && <ErrorNotice error={error} />}
 			{!data && !error && <Loading />}
-			{data && data.data.length === 0 && page === 1 && <Empty>No {status} jobs</Empty>}
+			{data && data.data.length === 0 && page === 1 && <Empty>{tag ? 'No jobs with this tag.' : `No ${status} jobs`}</Empty>}
 			{data && (data.data.length > 0 || page > 1) && (
 				<>
 					<JobsTable jobs={data.data} completed={completed} />

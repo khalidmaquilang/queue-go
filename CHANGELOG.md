@@ -4,6 +4,13 @@
 
 First release of job tracking, the dashboard and statistics.
 
+### Tags and silencing
+
+- `Config.Tags` returns a job's tags when it is pushed. They are stored with the job and shown on its detail page, each linking to the Pending list filtered by it.
+- A Tag box on the Pending, Completed and Failed screens, and on the Dashboard's failed-jobs panel, filters by one tag (exact, case-sensitive). The tag is kept in the URL. Retry all is hidden on a filtered Failed screen.
+- `Config.Silenced` lists full job names whose completed jobs are left out of the Completed list and its total.
+- A new migration, `2026_12_22_000000_add_tags_to_queue_go_jobs`, adds a tags column to `queue_go_jobs`. Run `migrate` after upgrading, before you set `Config.Tags`: until then the dashboard's job lists and job pages fail to load.
+
 ### Alerts
 
 - A queue whose oldest ready job has waited past its threshold raises a `queuego.LongWait`: an event your application can listen for, and a notification by mail, Slack or SMS when `Config.AlertRoutes` is set.

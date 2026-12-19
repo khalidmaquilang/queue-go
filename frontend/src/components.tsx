@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { BatchStatus, Outcome, Status } from './api';
 
 const badgeColours: Record<Status | Outcome | BatchStatus, string> = {
@@ -230,5 +230,57 @@ export function Pager({
 				</button>
 			</div>
 		</nav>
+	);
+}
+
+type TagPath = '/pending' | '/completed' | '/failed';
+
+export function tagHref(path: TagPath, tag: string): string {
+	return tag ? `#${path}?tag=${encodeURIComponent(tag)}` : `#${path}`;
+}
+
+// Changing the tag or the screen remounts the form, so the box submitted from takes focus on the next mount.
+let refocus = false;
+
+export function TagFilter({ path, tag }: { path: TagPath; tag: string }) {
+	const [value, setValue] = useState(tag);
+	const input = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		if (refocus) {
+			refocus = false;
+			input.current?.focus();
+		}
+	}, []);
+
+	function submit(event: FormEvent) {
+		event.preventDefault();
+		const next = value.trim();
+		refocus = next !== tag || !window.location.hash.startsWith(`#${path}`);
+		window.location.hash = tagHref(path, next);
+	}
+
+	return (
+		<form onSubmit={submit} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+			<label htmlFor="tag-filter" className="font-medium">
+				Tag
+			</label>
+			<input
+				id="tag-filter"
+				ref={input}
+				type="text"
+				value={value}
+				onChange={(event) => setValue(event.target.value)}
+				className="rounded border border-slate-300 bg-white px-2 py-1 font-mono text-sm dark:border-slate-700 dark:bg-slate-800"
+			/>
+			<button type="submit" className={`rounded border px-2 py-1 text-xs font-medium ${buttonStyles.plain}`}>
+				Filter
+			</button>
+			{tag && (
+				<a href={tagHref(path, '')} className="text-blue-700 underline dark:text-blue-400">
+					Clear
+				</a>
+			)}
+		</form>
 	);
 }

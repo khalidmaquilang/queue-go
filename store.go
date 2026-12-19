@@ -2,9 +2,12 @@ package queuego
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -37,6 +40,29 @@ type Job struct {
 	// kept its permanent failure instead of the application.
 	BackendFailed bool
 	UpdatedAt     time.Time
+	// Tags are the tags the job was dispatched with.
+	Tags []string `db:"-"`
+}
+
+// jobRow is a Job as the table stores it.
+type jobRow struct {
+	Job
+	RawTags string `db:"tags"`
+}
+
+func (r jobRow) job() Job {
+	r.Tags = unwrapTags(r.RawTags)
+
+	return r.Job
+}
+
+func jobsOf(rows []jobRow) []Job {
+	jobs := make([]Job, len(rows))
+	for i, r := range rows {
+		jobs[i] = r.job()
+	}
+
+	return jobs
 }
 
 // Attempt is one run of a job.
@@ -52,7 +78,9 @@ type Attempt struct {
 // store records jobs in the package's tables, on the default database and
 // outside the caller's transaction, so a rolled-back request doesn't erase
 // what the queue did.
-type store struct{}
+type store struct {
+	tags func(Job) []string
+}
 
 var _ recorder = store{}
 
@@ -61,7 +89,7 @@ const (
 	attemptsTable = "queue_go_attempts"
 )
 
-func (store) recordPush(ctx context.Context, connection, queue string, payload []byte, delay time.Duration) error {
+func (s store) recordPush(ctx context.Context, connection, queue string, payload []byte, delay time.Duration) error {
 	p, ok := parsePayload(payload)
 	if !ok {
 		return nil
@@ -70,6 +98,7 @@ func (store) recordPush(ctx context.Context, connection, queue string, payload [
 	now := date.Now(ctx)
 	row := newRow(p, connection, queue, now)
 	row["status"], row["available_at"] = waiting(now, delay)
+	s.tag(ctx, row, connection, queue, p)
 
 	return upsertPushed(ctx, []db.Values{row})
 }
@@ -77,13 +106,15 @@ func (store) recordPush(ctx context.Context, connection, queue string, payload [
 // bulkRows is how many jobs one statement of a bulk push writes.
 const bulkRows = 500
 
-func (store) recordPushBulk(ctx context.Context, connection, queue string, payloads [][]byte) error {
+func (s store) recordPushBulk(ctx context.Context, connection, queue string, payloads [][]byte) error {
 	ctx = defaultDatabase(ctx)
 	now := date.Now(ctx)
 	rows := make([]db.Values, 0, len(payloads))
 	for _, payload := range payloads {
 		if p, ok := parsePayload(payload); ok {
-			rows = append(rows, newRow(p, connection, queue, now))
+			row := newRow(p, connection, queue, now)
+			s.tag(ctx, row, connection, queue, p)
+			rows = append(rows, row)
 		}
 	}
 	for chunk := range slices.Chunk(rows, bulkRows) {
@@ -95,13 +126,55 @@ func (store) recordPushBulk(ctx context.Context, connection, queue string, paylo
 	return nil
 }
 
+// tag sets the row's tags when the application names any. A panic in the
+// application's function leaves the job untagged instead of untracked.
+func (s store) tag(ctx context.Context, row db.Values, connection, queue string, p jobPayload) {
+	if s.tags == nil {
+		return
+	}
+	row["tags"] = ""
+	defer func() {
+		if r := recover(); r != nil {
+			slog.ErrorContext(ctx, "queuego couldn't tag a job", "job", p.Name, "error", fmt.Errorf("panic: %v", r))
+		}
+	}()
+	row["tags"] = wrapTags(s.tags(Job{ID: p.ID, Name: p.Name, Connection: connection, Queue: queue, Data: p.Data, BatchID: p.BatchID, DispatchedAt: row["dispatched_at"].(time.Time)}))
+}
+
+// wrapTags is the stored form of tags: each one between newlines.
+func wrapTags(tags []string) string {
+	var kept []string
+	for _, tag := range tags {
+		tag = strings.TrimSpace(tag)
+		if tag != "" && !strings.ContainsAny(tag, "\n\x00") && utf8.ValidString(tag) && !slices.Contains(kept, tag) {
+			kept = append(kept, tag)
+		}
+	}
+	if kept == nil {
+		return ""
+	}
+
+	return "\n" + strings.Join(kept, "\n") + "\n"
+}
+
+func unwrapTags(stored string) []string {
+	if stored == "" {
+		return nil
+	}
+
+	return strings.Split(strings.Trim(stored, "\n"), "\n")
+}
+
 // upsertPushed writes pushed jobs. A push can be recorded after the worker
 // took the job, or after it finished, so an existing row is overwritten only
 // while it waits, or once it failed: a retried job reuses its ID.
 func upsertPushed(ctx context.Context, rows []db.Values) error {
 	set := db.Values{}
 	for column := range rows[0] {
-		if column != "id" {
+		if column == "tags" {
+			// Only a push carries tags, so a push that arrives late still stores them.
+			set[column] = db.Excluded(column)
+		} else if column != "id" {
 			set[column] = ifStatus(column, db.Excluded(column), StatusPending, StatusDelayed, StatusFailed)
 		}
 	}
@@ -261,7 +334,7 @@ func (store) recordFailed(ctx context.Context, e queue.JobFailed) error {
 
 func (store) findJob(ctx context.Context, id string) (Job, []Attempt, bool, error) {
 	ctx = defaultDatabase(ctx)
-	job, err := db.Table(jobsTable).WhereEq("id", id).First[Job](ctx)
+	job, err := db.Table(jobsTable).WhereEq("id", id).First[jobRow](ctx)
 	if db.IsNotFound(err) {
 		return Job{}, nil, false, nil
 	}
@@ -274,7 +347,7 @@ func (store) findJob(ctx context.Context, id string) (Job, []Attempt, bool, erro
 		return Job{}, nil, false, err
 	}
 
-	return job, list, true, nil
+	return job.job(), list, true, nil
 }
 
 // attemptsOf returns the attempts of the jobs, in the order they ran. A
@@ -392,25 +465,60 @@ const perPage = 50
 // listJobs returns one page of the jobs with any of the statuses and how many
 // such jobs there are. Completed jobs come newest change first, the others
 // newest dispatch first.
-func (store) listJobs(ctx context.Context, statuses []Status, page int) ([]Job, int64, error) {
+func (store) listJobs(ctx context.Context, statuses []Status, page int, tag string, silenced []string) ([]Job, int64, error) {
 	ctx = defaultDatabase(ctx)
 	names := make([]string, len(statuses))
 	for i, s := range statuses {
 		names[i] = string(s)
 	}
 	q := db.Table(jobsTable).WhereIn("status", names)
+	if strings.TrimSpace(tag) != "" {
+		q = hasTag(ctx, q, tag)
+	}
+	order := "dispatched_at"
+	if slices.Equal(statuses, []Status{StatusCompleted}) {
+		order = "updated_at"
+		if len(silenced) > 0 {
+			q = q.WhereNotIn("name", silenced)
+		}
+	}
 
 	total, err := q.Count(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
-	order := "dispatched_at"
-	if slices.Equal(statuses, []Status{StatusCompleted}) {
-		order = "updated_at"
-	}
-	jobs, err := q.OrderByDesc(order).OrderByDesc("id").ForPage(page, perPage).Get[Job](ctx)
+	jobs, err := q.OrderByDesc(order).OrderByDesc("id").ForPage(page, perPage).Get[jobRow](ctx)
 
-	return jobs, int64(total), err
+	return jobsOf(jobs), int64(total), err
+}
+
+// hasTag keeps the jobs with the tag. A substring search, not LIKE, so the
+// tag's % and _ stay literal and the case matters on every database.
+func hasTag(ctx context.Context, q *db.Query, tag string) *db.Query {
+	needle := "\n" + strings.TrimSpace(tag) + "\n"
+	switch db.From(ctx).Dialect() {
+	case db.Postgres:
+		return q.WhereRaw("strpos(tags, ?) > 0", needle)
+	case db.MySQL, db.MariaDB:
+		return q.WhereRaw("instr(tags, binary ?) > 0", needle)
+	}
+
+	return q.WhereRaw("instr(tags, ?) > 0", needle)
+}
+
+// taggedIDs returns the ids of the tracked failed jobs with the tag.
+func (store) taggedIDs(ctx context.Context, tag string) (map[string]bool, error) {
+	ctx = defaultDatabase(ctx)
+	found, err := hasTag(ctx, db.Table(jobsTable).WhereEq("status", string(StatusFailed)), tag).Pluck[string](ctx, "id")
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]bool, len(found))
+	for _, id := range found {
+		ids[id] = true
+	}
+
+	return ids, nil
 }
 
 // failedIDs returns the ids of the tracked jobs that failed, or with
@@ -426,13 +534,13 @@ func (store) failedIDs(ctx context.Context, backendOnly bool) ([]string, error) 
 
 // jobsByID returns the tracked jobs with the ids, keyed by id.
 func (store) jobsByID(ctx context.Context, ids []string) (map[string]Job, error) {
-	jobs, err := db.Table(jobsTable).WhereIn("id", ids).Get[Job](defaultDatabase(ctx))
+	jobs, err := db.Table(jobsTable).WhereIn("id", ids).Get[jobRow](defaultDatabase(ctx))
 	if err != nil {
 		return nil, err
 	}
 	byID := make(map[string]Job, len(jobs))
 	for _, j := range jobs {
-		byID[j.ID] = j
+		byID[j.ID] = j.job()
 	}
 
 	return byID, nil
@@ -511,7 +619,7 @@ func (store) batchJobs(ctx context.Context, batchID string, page int) ([]Job, in
 	if err != nil {
 		return nil, 0, err
 	}
-	jobs, err := q.OrderByDesc("dispatched_at").OrderByDesc("id").ForPage(page, perPage).Get[Job](ctx)
+	jobs, err := q.OrderByDesc("dispatched_at").OrderByDesc("id").ForPage(page, perPage).Get[jobRow](ctx)
 
-	return jobs, int64(total), err
+	return jobsOf(jobs), int64(total), err
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.laravel.com/config"
@@ -72,14 +73,24 @@ type jobJSON struct {
 	FinishedAt   *time.Time `json:"finished_at"`
 	Attempts     int        `json:"attempts"`
 	Error        string     `json:"error"`
+	Tags         []string   `json:"tags"`
 }
 
 func newJobJSON(j Job) jobJSON {
 	return jobJSON{
 		ID: j.ID, Name: j.Name, Connection: j.Connection, Queue: j.Queue, Status: j.Status, BatchID: j.BatchID,
 		DispatchedAt: j.DispatchedAt, AvailableAt: j.AvailableAt, ReservedAt: j.ReservedAt, FinishedAt: j.FinishedAt,
-		Attempts: j.Attempts, Error: j.Error,
+		Attempts: j.Attempts, Error: j.Error, Tags: nonNil(j.Tags),
 	}
+}
+
+// nonNil keeps a job's tags an array in JSON.
+func nonNil(tags []string) []string {
+	if tags == nil {
+		return []string{}
+	}
+
+	return tags
 }
 
 // listedJobJSON is a job in a list, with how its last attempt went.
@@ -173,7 +184,7 @@ func (p *Package) jobs(r *web.Request) *web.Response {
 	page := pageOf(r)
 
 	s := store{}
-	jobs, total, err := s.listJobs(r, statuses, page)
+	jobs, total, err := s.listJobs(r, statuses, page, r.URL.Query().Get("tag"), p.config.Silenced)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -248,6 +259,7 @@ type failedJSON struct {
 	FailedAt   *time.Time `json:"failed_at"`
 	Attempts   int        `json:"attempts"`
 	Retryable  bool       `json:"retryable"`
+	Tags       []string   `json:"tags"`
 }
 
 type failedPageJSON struct {
@@ -286,6 +298,14 @@ func (p *Package) failed(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if tag := strings.TrimSpace(r.URL.Query().Get("tag")); tag != "" {
+		tagged, err := s.taggedIDs(r, tag)
+		if err != nil {
+			return web.Fail(err)
+		}
+		stored = slices.DeleteFunc(stored, func(f queue.FailedJob) bool { return !tagged[string(f.ID)] })
+		failedIDs = slices.DeleteFunc(failedIDs, func(id string) bool { return !tagged[id] })
+	}
 	trackedOnly := slices.DeleteFunc(failedIDs, func(id string) bool { return isStored[id] })
 
 	body.Total = len(stored) + len(trackedOnly)
@@ -307,7 +327,7 @@ func (p *Package) failed(r *web.Request) *web.Response {
 		at := f.FailedAt
 		body.Data = append(body.Data, failedJSON{
 			ID: string(f.ID), Name: cmp.Or(t.Name, f.Name()), Connection: f.Connection, Queue: f.Queue, Error: f.Error,
-			FailedAt: &at, Attempts: t.Attempts, Retryable: true,
+			FailedAt: &at, Attempts: t.Attempts, Retryable: true, Tags: nonNil(t.Tags),
 		})
 	}
 	for _, id := range shownTracked {
@@ -316,7 +336,7 @@ func (p *Package) failed(r *web.Request) *web.Response {
 			continue
 		}
 		body.Data = append(body.Data, failedJSON{
-			ID: j.ID, Name: j.Name, Connection: j.Connection, Queue: j.Queue, Error: j.Error, FailedAt: j.FinishedAt, Attempts: j.Attempts,
+			ID: j.ID, Name: j.Name, Connection: j.Connection, Queue: j.Queue, Error: j.Error, FailedAt: j.FinishedAt, Attempts: j.Attempts, Tags: nonNil(j.Tags),
 		})
 	}
 
