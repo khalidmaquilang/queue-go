@@ -4,6 +4,14 @@
 
 First release of job tracking, the dashboard and statistics.
 
+### Supervisors
+
+- The `queue-go` command works your queues in place of `queue:work`, with worker pools (`Config.Supervisors`) declared in code. Each supervisor has a name, a connection, queues in priority order, a balance mode (`BalanceOff`, `BalanceSimple` or `BalanceAuto`, which moves slots towards the queues with the most pending jobs) and `MaxJobs`, `MinJobs` and `Sleep`. With none declared it runs one named `default`, sized by `QUEUE_GO_MAX_JOBS`. The `--stop-when-empty` flag exits once the queues are empty.
+- The `queue-go:pause`, `queue-go:continue` and `queue-go:terminate` commands, each reaching every running process within a few seconds, and `queue-go:status`, which prints `running`, `paused` or `inactive` and the live supervisors, and exits 1 when inactive. `Pause`, `Continue`, `Terminate` and `Supervisors` on `*Package` do the same from Go.
+- A Status tile and a Supervisors section on the Dashboard screen, with Pause, Continue, Pause all and Terminate buttons, and `GET /api/supervisors`, `POST /api/supervisors/pause`, `/continue` and `/terminate` under the dashboard path.
+- A new migration, `2026_12_23_000000_create_queue_go_supervisor_tables`, adds the `queue_go_signals` and `queue_go_supervisors` tables. Run `migrate` after upgrading, before you start `queue-go`.
+- The framework's `queue:pause`, `queue:continue` and `queue:restart` do not affect `queue-go`. Use the `queue-go:` commands, and `queue-go:terminate` in a deploy script.
+
 ### Tags and silencing
 
 - `Config.Tags` returns a job's tags when it is pushed. They are stored with the job and shown on its detail page, each linking to the Pending list filtered by it.

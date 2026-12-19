@@ -8,11 +8,8 @@ starts, and each gets its own design before any code is written.
 | --- | --- | --- |
 | 1 | Job tracking and dashboard | Merged ([#1](https://github.com/khalidmaquilang/queue-go/pull/1)), not yet released |
 | 2 | Statistics | Merged ([#2](https://github.com/khalidmaquilang/queue-go/pull/2)), not yet released |
-| 3 | Batches, alerts, tags and silencing | Batches merged ([#3](https://github.com/khalidmaquilang/queue-go/pull/3)); alerts merged ([#4](https://github.com/khalidmaquilang/queue-go/pull/4)); tags and silencing built on `feature/tags` |
-| 4 | Supervisors | Planned |
-
-Project 4 is a scope outline, not a design. Details will change when it is
-designed.
+| 3 | Batches, alerts, tags and silencing | Batches merged ([#3](https://github.com/khalidmaquilang/queue-go/pull/3)); alerts merged ([#4](https://github.com/khalidmaquilang/queue-go/pull/4)); tags and silencing merged ([#5](https://github.com/khalidmaquilang/queue-go/pull/5)) |
+| 4 | Supervisors | Built on `feature/supervisors`, not yet released |
 
 ## 1. Job tracking and dashboard
 
@@ -75,7 +72,8 @@ Depends on project 1. Design:
 ### Follow-ups
 
 - [ ] Verify the statistics queries and the migration on MySQL and
-      MariaDB.
+      MariaDB, and the supervisors migration and queries
+      (`queue_go_signals`, `queue_go_supervisors`).
 - [ ] Run the test suite, statistics included, against PostgreSQL in CI.
 
 ### Known gaps
@@ -104,7 +102,7 @@ alerts on wait time are better with project 2.
      and a mail, Slack or SMS notification when routes are set.
    - Checked every minute by `queue-go:alert`; a queue that stays slow
      alerts again every `AlertEvery`.
-3. **Tags and silencing.** Built on `feature/tags`, not yet released. Design:
+3. **Tags and silencing.** Merged to `main` ([#5](https://github.com/khalidmaquilang/queue-go/pull/5)), not yet released. Design:
    [tags design](docs/superpowers/specs/2026-12-19-queue-go-tags-design.md).
    - `Config.Tags` returns a job's tags when it is pushed; they show on
      the job page, and the Pending, Completed and Failed screens filter
@@ -114,18 +112,50 @@ alerts on wait time are better with project 2.
 
 ## 4. Supervisors
 
-Status: planned. Depends on projects 1 and 2 (balancing reads queue load).
+Status: built on `feature/supervisors`, not yet released. Depends on
+projects 1 and 2 (balancing reads queue load). Design:
+[supervisors design](docs/superpowers/specs/2026-12-19-queue-go-supervisors-design.md).
 
-- One command in place of `queue:work`, with worker pools defined in code.
-- Balancing between queues by load. A Go worker runs jobs concurrently in
-  one process, so this adjusts concurrency per queue, not process counts.
-- Pause, continue and terminate from the command line and the dashboard.
-- Supervisor and worker status on the dashboard.
+- `queue-go`, a long-running command in place of `queue:work`, with
+  supervisors (worker pools) declared in `Config.Supervisors`: queues in
+  priority order, `MaxJobs`, and a balance mode (`off`, `simple` or
+  `auto`, which shares slots by pending jobs every three seconds). One
+  process, goroutine pools, built on the framework's `Worker.Reserve` and
+  `Worker.Process`, so jobs behave as under `queue:work`.
+- `queue-go:pause`, `queue-go:continue` (for everything or one
+  supervisor), `queue-go:terminate` and `queue-go:status`, through the
+  new `queue_go_signals` and `queue_go_supervisors` tables; each process
+  beats every two seconds.
+- A Status tile and a Supervisors section on the dashboard with the same
+  controls, and the `/api/supervisors` endpoints.
+- The two open questions were answered: machines do not coordinate, each
+  process balances its own slots from the shared queue sizes; and Laravel
+  Cloud keeps its own managed workers, where the dashboard shows no
+  supervisors.
+- Tried in the development application on PostgreSQL only (the
+  application is set up for it; SQLite was not run): `migrate`; `queue-go:status` inactive (exit
+  1), running (exit 0) and paused; `queue-go:pause` and `continue`, for
+  everything and for `default`, which paused and resumed the worker as
+  `queue-go:status` and `GET /queue-go/api/supervisors` showed, and a
+  running job finishing while paused; `queue-go:pause nope` failing with
+  the known supervisors; `demo:dispatch` jobs run to completion by
+  `queue-go` (the application's own `queue:work` was running and would
+  have taken them, so the run used a separate queue name); the pause,
+  continue and terminate POST endpoints with a session cookie and CSRF
+  token from `curl`; terminating from the command line and from the API,
+  each time the process leaving within about two seconds and
+  `queue-go:status` going inactive (the exit status was checked, and was
+  0, for the command-line terminate only). `--stop-when-empty` exited at
+  once on an empty queue. The dashboard section was not seen in a browser.
 
-Open questions for the design:
+### Follow-ups
 
-- How pools on several machines coordinate.
-- How this sits beside Laravel Cloud, which scales workers itself.
+- [ ] Click through the Supervisors section in a browser.
+- [ ] Run the test suite with the race detector (`go test -race ./...`):
+      it has not been run on this branch, because the machine that built
+      it has no C compiler.
+- [ ] A queue with `BalanceOff` reports no slots, so `queue-go:status`
+      shows `0/0` for it.
 
 ## Not planned
 
