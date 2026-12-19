@@ -508,6 +508,10 @@ func (m *master) forgetIdle() {
 
 // settle stops a run that stops when empty once no job is running and every
 // unpaused lane has found nothing. The caller holds m.mu.
+//
+// shortcut: two lanes whose reserves both ran before a running job dispatched
+// another can both come back empty after that job finished, so the run can
+// stop with one job left; fine for scripts and tests, which run it again.
 func (m *master) settle() {
 	if !m.stopWhenEmpty || m.stop == nil || m.running > 0 {
 		return
