@@ -3,6 +3,7 @@ package queuego
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"go.laravel.com/queue"
 )
@@ -31,3 +32,27 @@ type AlwaysFails struct{}
 func (AlwaysFails) JobOptions() queue.Options { return queue.Options{Tries: 1} }
 
 func (AlwaysFails) Handle(context.Context) error { return errors.New("the job always fails") }
+
+// Gated is a job that blocks until the test opens the gate, recording the
+// most that ran at once.
+type Gated struct{}
+
+var gated struct {
+	sync.Mutex
+	gate          chan struct{}
+	running, peak int
+}
+
+func (Gated) Handle(context.Context) error {
+	gated.Lock()
+	gate := gated.gate
+	gated.running++
+	gated.peak = max(gated.peak, gated.running)
+	gated.Unlock()
+	<-gate
+	gated.Lock()
+	gated.running--
+	gated.Unlock()
+
+	return nil
+}
