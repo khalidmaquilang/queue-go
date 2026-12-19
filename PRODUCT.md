@@ -40,7 +40,7 @@ What is its own:
 
 Screens (a single page with hash routes):
 
-- **Dashboard**: six statistics tiles and a Status tile, the queue table (pending, delayed, running, wait), the Supervisors section with pause, continue and terminate, and the failed jobs.
+- **Dashboard**: six statistics tiles, the queue table (pending, delayed, running, wait), the Supervisors section with pause, continue and terminate, and the failed jobs.
 - **Metrics**: throughput and average runtime per job and per queue, each with graphs across the kept five-minute snapshots.
 - **Pending**, **Completed**, **Failed**: job lists, 50 a page, filterable by one exact tag. Failed jobs can be retried or deleted, or all retried.
 - **Batches** and a batch page: progress, counts, the batch's jobs, retry failed and cancel.
@@ -48,9 +48,9 @@ Screens (a single page with hash routes):
 
 Constraints that design work must preserve:
 
-- **No extra dependencies.** The dashboard is React, TypeScript and Tailwind CSS only, built from `frontend/` into `dist/` and embedded in the Go package. It fetches no web fonts or other assets from elsewhere.
+- **No extra dependencies.** The dashboard is React, TypeScript and Tailwind CSS only, built from `frontend/` into `dist/` and embedded in the Go package. It fetches nothing from elsewhere: its one font, Work Sans, is embedded with it.
 - **Light and dark.** Both colour schemes work and follow the system setting.
-- **It sits inside host applications.** It is served under someone else's application, so it stays neutral and carries little branding of its own.
+- **It has its own identity.** It is served under someone else's application, but it looks like queue-go, not like an unstyled guest: its own colour, type and character (decided 2026-12-19, replacing the earlier "stay neutral" constraint).
 - The JSON API under `/<path>/api` is internal to the dashboard.
 - Destructive or far-reaching actions (terminate, cancel a batch) ask for confirmation.
 
@@ -64,7 +64,7 @@ Undecided: whether the project will have any surface besides the embedded dashbo
 
 - The name is `queue-go`, lower case with a hyphen. The Go package name is `queuego`.
 - The README's voice is plain and exact: it states what a figure measures, what a command does and what the limits are, without promotion.
-- There is no logo, wordmark or other brand asset.
+- The wordmark is the name set in heavy Work Sans. There is no logo.
 
 ## Evidence on Hand
 
@@ -80,7 +80,7 @@ Not on hand, and not to be invented: a released version (v0.1.0 is not tagged ye
 
 1. **Answer the debugging question first.** Every screen serves a developer who wants to know what happened to a job or why a queue is slow.
 2. **Say exactly what a figure measures.** A number is a measurement with a named period and source, never an estimate presented as fact.
-3. **Be a guest.** The dashboard lives inside another application, so it stays neutral, light and self-contained.
+3. **Be self-contained.** The dashboard lives inside another application, so it is light, loads nothing from outside and never depends on the host's styles.
 4. **State the limits.** What is not tracked, not kept or not verified is shown or documented, not hidden.
 5. **Stand on its own.** Horizon explains the idea; it does not decide the structure or the words.
 

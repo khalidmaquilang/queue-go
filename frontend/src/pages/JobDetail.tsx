@@ -1,18 +1,16 @@
 import { useCallback, type ReactNode } from 'react';
 import { ApiError, getJob } from '../api';
-import { Badge, cell, duration, Empty, ErrorNotice, Loading, Section, Table, tagHref, Time } from '../components';
+import { Badge, duration, Empty, ErrorNotice, Loading, Section, shortName, Table, tagHref, Time } from '../components';
 import { usePolling } from '../usePolling';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
 	return (
-		<div className="grid grid-cols-[8rem_1fr] gap-2 px-4 py-2 sm:grid-cols-[10rem_1fr]">
-			<dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+		<div className="grid grid-cols-[7rem_1fr] gap-3 border-t-2 border-(--qg-line-soft) px-[1.125rem] py-2.5 first:border-t-0 sm:grid-cols-[10rem_1fr]">
+			<dt className="qg-muted font-semibold">{label}</dt>
 			<dd className="min-w-0 break-words">{children}</dd>
 		</div>
 	);
 }
-
-const panel = 'overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900';
 
 export function JobDetail({ id }: { id: string }) {
 	const { data: job, error } = usePolling(
@@ -24,7 +22,7 @@ export function JobDetail({ id }: { id: string }) {
 		return (
 			<Section title="Job">
 				<Empty>
-					This job is not tracked: it may have been pruned, or it ran before queue-go was installed. <span className="font-mono">{id}</span>
+					This job is not tracked: it may have been pruned, or it ran before queue-go was installed. <span className="qg-mono">{id}</span>
 				</Empty>
 			</Section>
 		);
@@ -32,29 +30,69 @@ export function JobDetail({ id }: { id: string }) {
 
 	return (
 		<>
-			<Section title="Job">
+			<section className="mb-8">
 				{error && <ErrorNotice error={error} />}
 				{!job && !error && <Loading />}
 				{job && (
-					<dl className={`${panel} divide-y divide-slate-100 text-sm dark:divide-slate-800`}>
+					<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+						<h2 className="qg-h2 font-mono break-all" title={job.name}>
+							{shortName(job.name)}
+						</h2>
+						<Badge value={job.status} />
+						<span className="qg-muted qg-mono whitespace-nowrap">
+							{job.connection}:{job.queue}
+						</span>
+					</div>
+				)}
+			</section>
+			{job && job.error && (
+				<Section title="Error">
+					<pre className="qg-notice qg-pre block whitespace-pre-wrap break-words" data-tone="error">
+						{job.error}
+					</pre>
+				</Section>
+			)}
+			{job && (
+				<Section title="Attempts">
+					{job.attempt_log.length === 0 ? (
+						<Empty>No attempts yet</Empty>
+					) : (
+						<Table head={['#', 'Started', 'Duration', 'Outcome', 'Error']}>
+							{job.attempt_log.map((a, i) => (
+								<tr key={i}>
+									<td className="qg-num">{a.number}</td>
+									<td>
+										<Time value={a.started_at} />
+									</td>
+									<td className="qg-num whitespace-nowrap">{duration(a.duration_ms)}</td>
+									<td>
+										<Badge value={a.outcome} />
+									</td>
+									<td className="qg-error-text min-w-60 whitespace-pre-wrap break-words">{a.error}</td>
+								</tr>
+							))}
+						</Table>
+					)}
+				</Section>
+			)}
+			{job && (
+				<Section title="Job">
+					<dl className="qg-panel overflow-x-auto">
 						<Field label="ID">
-							<span className="font-mono">{job.id}</span>
+							<span className="qg-mono">{job.id}</span>
 						</Field>
 						<Field label="Name">
-							<span className="font-mono">{job.name}</span>
-						</Field>
-						<Field label="Status">
-							<Badge value={job.status} />
+							<span className="qg-mono">{job.name}</span>
 						</Field>
 						<Field label="Connection">
-							<span className="font-mono">{job.connection}</span>
+							<span className="qg-mono">{job.connection}</span>
 						</Field>
 						<Field label="Queue">
-							<span className="font-mono">{job.queue}</span>
+							<span className="qg-mono">{job.queue}</span>
 						</Field>
 						<Field label="Batch">
 							{job.batch_id ? (
-								<a href={`#/batches/${encodeURIComponent(job.batch_id)}`} className="font-mono text-blue-700 hover:underline dark:text-blue-400">
+								<a href={`#/batches/${encodeURIComponent(job.batch_id)}`} className="qg-link qg-mono">
 									{job.batch_id}
 								</a>
 							) : (
@@ -65,7 +103,7 @@ export function JobDetail({ id }: { id: string }) {
 							<Field label="Tags">
 								<div className="flex flex-wrap gap-x-3 gap-y-1">
 									{job.tags.map((tag) => (
-										<a key={tag} href={tagHref('/pending', tag)} className="font-mono text-blue-700 hover:underline dark:text-blue-400">
+										<a key={tag} href={tagHref('/pending', tag)} className="qg-link qg-mono">
 											{tag}
 										</a>
 									))}
@@ -86,41 +124,11 @@ export function JobDetail({ id }: { id: string }) {
 						</Field>
 						<Field label="Attempts">{job.attempts}</Field>
 					</dl>
-				)}
-			</Section>
-			{job && job.error && (
-				<Section title="Error">
-					<pre className="overflow-x-auto rounded-lg border border-red-300 bg-red-50 p-4 font-mono text-xs whitespace-pre-wrap break-words text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
-						{job.error}
-					</pre>
-				</Section>
-			)}
-			{job && (
-				<Section title="Attempts">
-					{job.attempt_log.length === 0 ? (
-						<Empty>No attempts yet</Empty>
-					) : (
-						<Table head={['#', 'Started', 'Duration', 'Outcome', 'Error']}>
-							{job.attempt_log.map((a, i) => (
-								<tr key={i}>
-									<td className={`${cell} tabular-nums`}>{a.number}</td>
-									<td className={cell}>
-										<Time value={a.started_at} />
-									</td>
-									<td className={`${cell} whitespace-nowrap tabular-nums`}>{duration(a.duration_ms)}</td>
-									<td className={cell}>
-										<Badge value={a.outcome} />
-									</td>
-									<td className={`${cell} min-w-60 font-mono text-xs whitespace-pre-wrap break-words text-red-700 dark:text-red-300`}>{a.error}</td>
-								</tr>
-							))}
-						</Table>
-					)}
 				</Section>
 			)}
 			{job && (
 				<Section title="Data">
-					<pre className={`${panel} p-4 font-mono text-xs`}>{JSON.stringify(job.data, null, 2)}</pre>
+					<pre className="qg-panel qg-pre">{JSON.stringify(job.data, null, 2)}</pre>
 				</Section>
 			)}
 		</>

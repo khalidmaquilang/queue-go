@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { getBatches } from '../api';
-import { Badge, cell, Empty, ErrorNotice, Loading, Pager, ProgressBar, Section, Table, Time } from '../components';
+import { Badge, Empty, ErrorNotice, Loading, Pager, ProgressBar, Section, Table, Time } from '../components';
 import { usePolling } from '../usePolling';
 
 export function Batches() {
@@ -19,28 +19,28 @@ export function Batches() {
 				<>
 					<Table head={['Name', 'Progress', 'Failed', 'Created', 'Status']}>
 						{data.data.map((batch) => (
-							<tr key={batch.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-								<td className={cell}>
-									<a href={`#/batches/${encodeURIComponent(batch.id)}`} className="font-mono text-blue-700 hover:underline dark:text-blue-400">
+							<tr key={batch.id} className="qg-row-link">
+								<td>
+									<a href={`#/batches/${encodeURIComponent(batch.id)}`} className="qg-link qg-mono">
 										{batch.name || batch.id}
 									</a>
 								</td>
 								{batch.status === 'gone' ? (
-									<td colSpan={2} className={`${cell} text-slate-500 dark:text-slate-400`}>
+									<td colSpan={2} className="qg-muted">
 										No longer stored
 									</td>
 								) : (
 									<>
-										<td className={cell}>
+										<td>
 											<ProgressBar value={batch.progress} label={`Progress of ${batch.name || batch.id}`} />
 										</td>
-										<td className={`${cell} tabular-nums`}>{batch.failed_jobs}</td>
+										<td className="qg-num">{batch.failed_jobs}</td>
 									</>
 								)}
-								<td className={cell}>
+								<td>
 									<Time value={batch.created_at} />
 								</td>
-								<td className={cell}>
+								<td>
 									<Badge value={batch.status} />
 								</td>
 							</tr>

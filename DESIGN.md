@@ -1,337 +1,417 @@
 ---
 name: queue-go
-description: The dashboard of a queue package for Laravel for Go, served inside a host application.
+description: The embedded dashboard of a queue package for Laravel for Go, in its own look, Gopher blue.
 colors:
-  ground: "oklch(98.4% .003 247.858)"
-  ground-dark: "oklch(12.9% .042 264.695)"
-  panel: "#fff"
-  panel-dark: "oklch(20.8% .042 265.755)"
-  control-dark: "oklch(27.9% .041 260.031)"
-  rule: "oklch(92.9% .013 255.508)"
-  rule-dark: "oklch(27.9% .041 260.031)"
-  rule-control: "oklch(86.9% .022 252.894)"
-  rule-control-dark: "oklch(37.2% .044 257.287)"
-  row-rule: "oklch(96.8% .007 247.896)"
-  ink: "oklch(20.8% .042 265.755)"
-  ink-dark: "oklch(96.8% .007 247.896)"
-  ink-secondary: "oklch(44.6% .043 257.281)"
-  ink-secondary-dark: "oklch(86.9% .022 252.894)"
-  ink-muted: "oklch(55.4% .046 257.417)"
-  ink-muted-dark: "oklch(70.4% .04 256.788)"
-  signal-blue: "oklch(54.6% .245 262.881)"
-  signal-blue-hover: "oklch(48.8% .243 264.376)"
-  signal-blue-dark: "oklch(70.7% .165 254.624)"
-  focus-blue: "oklch(62.3% .214 259.815)"
-  status-failed: "oklch(44.4% .177 26.899)"
-  status-completed: "oklch(43.2% .095 166.913)"
-  status-running: "oklch(44.3% .11 240.79)"
-  status-delayed: "oklch(47.3% .137 46.201)"
-  status-retrying: "oklch(47% .157 37.304)"
-  status-released: "oklch(43.2% .232 292.759)"
-  status-missing-models: "oklch(45.2% .211 324.591)"
-  status-inert: "oklch(37% .013 285.805)"
+  gopher-blue: "#00add8"
+  gopher-blue-dark: "#06566a"
+  band-ink: "#04222b"
+  band-ink-dark: "#e9f8fc"
+  band-hover: "rgb(255 255 255 / 0.28)"
+  band-hover-dark: "rgb(255 255 255 / 0.12)"
+  band-chip: "rgb(4 34 43 / 0.12)"
+  band-chip-dark: "rgb(0 0 0 / 0.25)"
+  ground: "#f1f9fc"
+  ground-dark: "#071c23"
+  panel: "#ffffff"
+  panel-dark: "#0d2a33"
+  sunk: "#eaf6fa"
+  sunk-dark: "#123641"
+  line: "#cde8f0"
+  line-dark: "#1c4654"
+  line-soft: "#e4f3f7"
+  line-soft-dark: "#153843"
+  ink: "#142229"
+  ink-dark: "#e6f5f9"
+  ink-secondary: "#3b5059"
+  ink-secondary-dark: "#bad3db"
+  ink-muted: "#56707a"
+  ink-muted-dark: "#8fb0bb"
+  teal: "#00708a"
+  teal-dark: "#5fd4ee"
+  teal-deep: "#00586d"
+  teal-deep-dark: "#8fe2f5"
+  on-teal: "#ffffff"
+  on-teal-dark: "#04222b"
+  fill: "#00add8"
+  fill-edge: "#00708a"
+  fill-edge-dark: "#7fe0f5"
+  slot-edge: "#a9d6e2"
+  slot-edge-dark: "#2c6272"
+  control-edge: "#5a95a6"
+  control-edge-dark: "#4f93a6"
+  blue-soft: "#d4f1f9"
+  blue-soft-dark: "#0b4656"
+  wait-yellow: "#fddd00"
+  wait-yellow-ink: "#332c00"
+  warn-ink: "#5b4e00"
+  warn-ink-dark: "#fddd00"
+  warn-soft: "#fff6b8"
+  warn-soft-dark: "#3a3300"
+  warn-line: "#e6cc3a"
+  warn-line-dark: "#6b5e00"
+  berry: "#b3264f"
+  berry-dark: "#ff9db8"
+  berry-soft: "#fce6ec"
+  berry-soft-dark: "#43121f"
+  berry-line: "#f0aec1"
+  berry-line-dark: "#7a2440"
+  ok-green: "#0b6b3a"
+  ok-green-dark: "#84e3ad"
+  ok-soft: "#dbf5e5"
+  ok-soft-dark: "#0e3a26"
+  ok-line: "#9fddb9"
+  ok-line-dark: "#1f6b45"
+  focus: "#04222b"
+  focus-dark: "#fddd00"
 typography:
   display:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
-    fontSize: "1.5rem"
-    fontWeight: 600
-    lineHeight: 1.333
-    fontFeature: "tnum"
+    fontFamily: "'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
+    fontSize: "2.75rem"
+    fontWeight: 800
+    lineHeight: 1
+    letterSpacing: "-0.02em"
   headline:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
-    fontSize: "1.125rem"
-    fontWeight: 600
-    lineHeight: 1.556
+    fontFamily: "'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
+    fontSize: "1.375rem"
+    fontWeight: 800
+    lineHeight: 1.2
   title:
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"
+    fontFamily: "'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
     fontSize: "1rem"
+    fontWeight: 800
+    lineHeight: 1.5
+  figure:
+    fontFamily: "'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
+    fontSize: "2rem"
+    fontWeight: 800
+    lineHeight: 1.2
+    letterSpacing: "-0.03em"
+    fontFeature: "tnum"
+  body:
+    fontFamily: "'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  tab:
+    fontFamily: "'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
+    fontSize: "0.9375rem"
     fontWeight: 700
     lineHeight: 1.5
-    letterSpacing: "-0.025em"
-  body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
-    fontSize: "0.875rem"
-    fontWeight: 400
-    lineHeight: 1.429
+  control:
+    fontFamily: "'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 700
+    lineHeight: 1.25
   label:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
+    fontFamily: "'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
     fontSize: "0.75rem"
-    fontWeight: 500
-    lineHeight: 1.333
+    fontWeight: 700
+    lineHeight: 1.5
+    letterSpacing: "0.04em"
   mono:
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"
-    fontSize: "0.875rem"
+    fontSize: "0.8125rem"
     fontWeight: 400
-    lineHeight: 1.429
-  mono-small:
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"
-    fontSize: "0.75rem"
-    fontWeight: 400
-    lineHeight: 1.333
+    lineHeight: 1.5
 rounded:
-  control: "4px"
-  panel: "8px"
+  slot: "7px"
+  tab: "12px"
+  panel: "16px"
+  pill: "999px"
 spacing:
-  "1": "4px"
-  "2": "8px"
-  "3": "12px"
-  "4": "16px"
-  "6": "24px"
-  "8": "32px"
+  slot-gap: "4px"
+  control-gap: "8px"
+  tile-gap: "12px"
+  panel-inset: "18px"
+  gutter: "32px"
+  section: "40px"
 components:
-  button-plain:
-    backgroundColor: "{colors.panel}"
-    textColor: "oklch(37.2% .044 257.287)"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "4px 8px"
-  button-plain-hover:
+  band:
+    backgroundColor: "{colors.gopher-blue}"
+    textColor: "{colors.band-ink}"
+  tab:
+    textColor: "{colors.band-ink}"
+    typography: "{typography.tab}"
+    rounded: "{rounded.tab}"
+    padding: "10px 16px"
+  tab-hover:
+    backgroundColor: "{colors.band-hover}"
+  tab-current:
     backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+  state-chip:
+    backgroundColor: "{colors.band-chip}"
+    textColor: "{colors.band-ink}"
+    rounded: "{rounded.pill}"
+    padding: "5px 14px"
+  state-chip-paused:
+    backgroundColor: "{colors.wait-yellow}"
+    textColor: "{colors.wait-yellow-ink}"
+  button:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.teal}"
+    typography: "{typography.control}"
+    rounded: "{rounded.pill}"
+    padding: "5px 14px"
+  button-hover:
+    backgroundColor: "{colors.sunk}"
+    textColor: "{colors.teal-deep}"
+  button-active:
+    backgroundColor: "{colors.line}"
   button-primary:
-    backgroundColor: "{colors.signal-blue}"
-    textColor: "{colors.panel}"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "4px 8px"
+    backgroundColor: "{colors.teal}"
+    textColor: "{colors.on-teal}"
+    typography: "{typography.control}"
+    rounded: "{rounded.pill}"
+    padding: "5px 14px"
   button-primary-hover:
-    backgroundColor: "{colors.signal-blue-hover}"
+    backgroundColor: "{colors.teal-deep}"
   button-danger:
     backgroundColor: "{colors.panel}"
-    textColor: "oklch(50.5% .213 27.518)"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "4px 8px"
+    textColor: "{colors.berry}"
+    typography: "{typography.control}"
+    rounded: "{rounded.pill}"
+    padding: "5px 14px"
   button-danger-hover:
-    backgroundColor: "oklch(97.1% .013 17.38)"
-  badge:
-    backgroundColor: "oklch(96.8% .007 247.896)"
-    textColor: "oklch(37.2% .044 257.287)"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "2px 6px"
-  nav-link:
-    textColor: "{colors.ink-secondary}"
-    rounded: "{rounded.control}"
-    padding: "6px 12px"
-  nav-link-current:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.panel}"
-  tile:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.panel}"
-    padding: "12px 16px"
-  table-panel:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body}"
-    rounded: "{rounded.panel}"
-  table-cell:
-    padding: "8px 12px"
-  text-input:
+    backgroundColor: "{colors.berry-soft}"
+  input:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
     typography: "{typography.mono}"
-    rounded: "{rounded.control}"
-    padding: "4px 8px"
-  notice:
-    typography: "{typography.body}"
+    rounded: "{rounded.pill}"
+    padding: "5px 14px"
+  segment:
+    textColor: "{colors.teal}"
+    typography: "{typography.control}"
+    rounded: "{rounded.pill}"
+    padding: "3px 14px"
+  segment-current:
+    backgroundColor: "{colors.teal}"
+    textColor: "{colors.on-teal}"
+  badge:
+    backgroundColor: "{colors.line-soft}"
+    textColor: "{colors.ink-secondary}"
+    rounded: "{rounded.pill}"
+    padding: "1px 10px"
+  badge-yellow:
+    backgroundColor: "{colors.warn-soft}"
+    textColor: "{colors.warn-ink}"
+  badge-blue:
+    backgroundColor: "{colors.blue-soft}"
+    textColor: "{colors.teal-deep}"
+  badge-green:
+    backgroundColor: "{colors.ok-soft}"
+    textColor: "{colors.ok-green}"
+  badge-berry:
+    backgroundColor: "{colors.berry-soft}"
+    textColor: "{colors.berry}"
+  panel:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.panel}"
-    padding: "8px 16px"
+  tile:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    typography: "{typography.figure}"
+    rounded: "{rounded.panel}"
+    padding: "14px 18px 16px"
+  tile-hot:
+    backgroundColor: "{colors.wait-yellow}"
+    textColor: "{colors.wait-yellow-ink}"
+  slot:
+    rounded: "{rounded.slot}"
+    size: "24px"
+  slot-filled:
+    backgroundColor: "{colors.fill}"
+  notice-error:
+    backgroundColor: "{colors.berry-soft}"
+    textColor: "{colors.berry}"
+    rounded: "{rounded.tab}"
+    padding: "10px 18px"
 ---
 
 # Design System: queue-go
 
 ## Overview
 
-**Creative North Star: "The Instrument Panel"**
+**Creative North Star: "Gopher blue"**
 
-The dashboard is a set of readings for a running system. Figures come first, and each one carries a label that says exactly what it measures and over what period. A reading that has no value shows a muted dash; a reading that is old says when it was taken. Nothing on the panel is there to impress: every mark is a reading, a name, a status or a control.
+queue-go looks like it belongs to Go. A solid band of gopher blue runs across the top of every screen and carries the wordmark, the screens as tabs and the workers' status. The current tab takes the colour of the page below it, so the band and the page read as one object: a folder with its tab open. Under the band the page is a pale blue-white ground holding white panels edged in a 2px pale blue line. Shapes are friendly and round: pills for anything pressed or tagged, 16px corners for anything that holds content.
 
-The panel is mounted inside someone else's application, so it brings almost nothing of its own. It uses the fonts already on the machine, follows the system's light or dark setting, and its only wordmark is the name `queue-go` set in monospace. Two looks are rejected outright: SaaS marketing gloss (gradients, glass, glow, hero numbers, decorative illustration) and heavy branding (logos, brand colours, custom fonts or mascots that compete with the host application).
+Type does the rest of the work. Work Sans, embedded with the dashboard, sets headings and figures at weight 800, and the system monospace sets every value that comes from the developer's code: job names, queues, connections, IDs, errors and data. Colour is spent on state, not decoration: blue and teal for the band, links, actions and work in progress; yellow for what is waiting or paused; berry for what failed. Light and dark both follow the system setting, and dark is the same world at night: a deep teal-ink ground with the band in deep teal.
+
+The look was the owner's pick. It refuses the category default of grey cards with one accent, and it refuses SaaS marketing gloss: gradients, glass, glow, hero numbers and decorative illustration. Nothing is fetched from outside; the one font ships inside the package.
 
 **Key Characteristics:**
 
-- Flat, bordered panels on a quiet slate ground; no shadows anywhere.
-- System fonts only: sans for prose and labels, monospace for anything that comes from code.
-- Tabular figures for every number that can change or be compared.
-- One blue for whatever can be followed or acted on; every other hue is a status.
-- Dense rows (8px by 12px cells) in small type (14px), with nothing animated.
-- Light and dark are equals, each defined value by value.
+- A solid gopher-blue band with the wordmark, tabs joined to the page, and the workers' status as a pill.
+- White panels on a pale blue ground, separated by 2px lines and tone. No shadows.
+- Work Sans at weight 800 for headings and figures; system monospace for values from code.
+- Pills for buttons, inputs and badges; 16px corners for panels.
+- Yellow means waiting or paused, berry means failed, blue means running.
+- Worker capacity drawn as a row of slots that fill as jobs run.
 
 ## Colors
 
-Slate neutrals carry the whole surface; a single blue marks what can be acted on, and the status hues appear only on badges, notices and error text.
+One hue family, blue to teal, carries the whole surface from band to ground to line; yellow and berry enter only to report state.
 
 ### Primary
 
-- **Signal Blue** (`signal-blue`, `signal-blue-hover`): the fill of primary buttons, the fill of progress bars and the line and dots of graphs. Links use the hover value as text in light and `signal-blue-dark` in dark, which is also the graph colour in dark.
-- **Focus Blue** (`focus-blue`): the 2px focus outline, offset 2px, on every focusable element, and the 7px ring around a focused graph point.
+- **Gopher Blue** (`gopher-blue`, `fill`): the header band in light, and the fill of a running slot and of every meter in both schemes. In dark the band drops to `gopher-blue-dark`; the fill stays the same bright blue.
+- **Deep Teal** (`teal`, `teal-deep` for hover): links, button text and 2px button borders, the primary button's fill, the current segment, table and tile labels, and the line of a graph. In dark it inverts to a light teal (`teal-dark`), and text on a teal fill turns dark (`on-teal-dark`).
+- **Band Ink** (`band-ink`): the wordmark, tabs and status text on the band, and the focus ring in light.
+
+### Secondary
+
+- **Wait Yellow** (`wait-yellow` with `wait-yellow-ink`): the tile for the longest wait while a job waits, the pill around the longest wait in the Queues table, and the status pill in the band when the workers are paused. Solid yellow is the same in both schemes. Its quieter family (`warn-soft`, `warn-ink`, `warn-line`) colours the yellow badge, the empty slots of a paused supervisor and the warning notice.
+
+### Tertiary
+
+- **Berry** (`berry`, `berry-soft`, `berry-line`): failure. The failed badge, error text in tables, the error notice, and the border and text of a destructive button.
+- **Finished Green** (`ok-green`, `ok-soft`, `ok-line`): the completed, succeeded and finished badges and the success notice. Nothing else.
 
 ### Neutral
 
-- **Ground** (`ground`, `ground-dark`): the page behind everything, and the hover fill of rows and plain buttons in light.
-- **Panel** (`panel`, `panel-dark`): the header, tiles, tables, graphs and field lists. In dark, controls sit one step lighter (`control-dark`) so they read against the panel.
-- **Rule** (`rule`, `rule-dark`): the border of every panel and the baseline of graphs. Rows inside a table are divided by the fainter `row-rule` in light and by `rule-dark` in dark.
-- **Control Rule** (`rule-control`, `rule-control-dark`): the border of buttons, inputs, pager buttons and the dashed empty state. It is one step stronger than Rule so a control is distinguishable from a container.
-- **Ink** (`ink`, `ink-dark`): body text and figures. It is also the fill of the current navigation item, inverted (dark fill on light, light fill on dark).
-- **Secondary Ink** (`ink-secondary`, `ink-secondary-dark`): navigation links at rest, pager text and the queue name inside a tile.
-- **Muted Ink** (`ink-muted`, `ink-muted-dark`): labels, table heads, notes, graph axis text and the empty dash (which is one step fainter still).
-
-### Status
-
-Each status is one hue in three steps: a tinted fill, a ring of the same hue, and dark text. In light that is the 50 step, the 300 step and the 800 step; in dark, the 950 step, the 700 step and the 200 step. The frontmatter holds the light text value of each.
-
-| Hue | Statuses |
-| --- | --- |
-| Slate (`badge`) | pending |
-| Amber (`status-delayed`) | delayed, paused |
-| Sky (`status-running`) | running |
-| Emerald (`status-completed`) | completed, succeeded, finished |
-| Red (`status-failed`) | failed |
-| Orange (`status-retrying`) | retrying |
-| Violet (`status-released`) | released |
-| Fuchsia (`status-missing-models`) | missing models |
-| Zinc (`status-inert`) | deleted, debounced, cancelled, gone |
-
-Red also carries errors outside badges: the error notice, a job's error block, and error text in tables (red at the 700 step in light, 300 in dark). Emerald carries the success notice and amber the warning notice. Danger buttons take red text and a red border on a panel fill.
+- **Ground** (`ground`): the page, and the current tab. **Panel** (`panel`): every surface that holds content, and the resting fill of buttons and inputs. **Sunk** (`sunk`): hover on a row, a plain button or a segment.
+- **Line** (`line`): the 2px edge of panels and the baseline of a graph. **Soft Line** (`line-soft`): the 2px rule between rows, the neutral badge and the meter track.
+- **Slot Edge** (`slot-edge`): the meter's border, the dashed edge of an empty state, the scrollbar. **Control Edge** (`control-edge`): the border of an empty slot and of a text input, which need 3:1 against the panel.
+- **Ink** (`ink`), **Secondary Ink** (`ink-secondary`, the neutral badge's text), **Muted Ink** (`ink-muted`, notes, units, axis text, field labels).
 
 ### Named Rules
 
-**The Signal Rule.** Blue means "you can follow this or act on it". Every other hue means a status. No colour is used for decoration.
+**The Yellow Waits Rule.** In the data, yellow means one thing: something is waiting or paused. The longest wait, a paused supervisor, a delayed or retrying job. Outside the data, yellow appears in exactly three places: the hyphen of the wordmark, text selection, and the focus ring in dark.
 
-**The Two Schemes Rule.** Every colour is specified twice, once for light and once for dark, and neither is derived from the other by a filter or an opacity.
+**The Five Hues Rule.** A status badge is neutral, yellow, blue, green or berry, and nothing else. Yellow for delayed, retrying and paused; blue for running; green for completed, succeeded and finished; berry for failed and missing models; neutral for the rest. A new status takes one of the five.
 
 ## Typography
 
-**Body Font:** the system sans stack (-apple-system, Segoe UI, Roboto and their fallbacks). It is whatever the reader's machine already uses, so the panel matches its surroundings and loads nothing.
+**Display and Body Font:** Work Sans, variable 100 to 900, embedded as one latin woff2 file, with the system sans stack as fallback. It is round and plain at text sizes and turns emphatic at weight 800, which is where the dashboard's character comes from.
 
-**Mono Font:** the system monospace stack (ui-monospace, SFMono-Regular, Menlo, Consolas and their fallbacks). It marks everything that comes from code or configuration: job names and IDs, connections, queues, supervisor and process names, tags, errors, job data and the wordmark.
+**Mono Font:** the system monospace (ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas). It is not embedded; it marks a value as coming from the developer's code.
 
 ### Hierarchy
 
-- **Display** (600, 1.5rem, line-height 1.333, tabular figures): the value in a statistics tile. Batch counts use the same weight at 1.25rem. A value that would overflow is truncated on one line, with the full text in a tooltip.
-- **Headline** (600, 1.125rem, line-height 1.556): section titles ("Queues", "Supervisors", "Failed jobs"). A metric's page sets its headline in monospace and lets it break anywhere.
-- **Title** (monospace, 700, 1rem, tracking -0.025em): the `queue-go` wordmark in the header, and nothing else.
-- **Body** (400, 0.875rem, line-height 1.429): table cells, field lists, notices, pager text and empty states. Navigation links and graph titles use it at 500 and 600.
-- **Label** (500, 0.75rem, line-height 1.333): tile labels, tile notes, badges and buttons. Table heads use it in uppercase.
-- **Mono** (400, 0.875rem) and **Mono Small** (400, 0.75rem): names in tables and field lists at the larger size; errors and job data at the smaller.
+- **Display** (800, 2.75rem from 64rem wide and 2rem below, line-height 1, -0.02em): the wordmark only, with its hyphen in yellow.
+- **Headline** (800, 1.375rem, line-height 1.2, balanced wrapping): the title of each section. When the title is a name from code (a job, a metric entry) it is set in mono at the same size and weight.
+- **Title** (800, 1rem): the caption of a graph.
+- **Figure** (800, 2rem, line-height 1.2, -0.03em, tabular numerals): the reading in a tile. Its unit follows at 0.8125rem, weight 600, muted.
+- **Body** (400, 0.875rem, line-height 1.5): everything else. Emphasis inside it is weight 600 or 700, never italics.
+- **Tab** (700, 0.9375rem) and **Control** (700, 0.8125rem, line-height 1.25): tabs; buttons, segments.
+- **Label** (700, 0.75rem, 0.04em, uppercase, teal): the name of a tile's figure and the head of a table column. It names a figure or a column and is never placed above a heading.
+- **Mono** (400, 0.8125rem; 0.75rem with line-height 1.5 to 1.6 for error text and data blocks): job names, queues, connections, IDs, tags, errors, JSON.
 
 ### Named Rules
 
-**The Code Is Mono Rule.** If a value could be pasted into code, a command or a configuration, it is set in monospace. Prose about it is not.
-
-**The Tabular Rule.** Counts, durations, percentages and attempt numbers use tabular figures, so a column of them lines up and a polling refresh does not make them jump.
+**The Heavy Or Mono Rule.** A heading or a figure is Work Sans at 800. A value that came from code is system monospace. Numbers that are compared down a column use tabular numerals.
 
 ## Layout
 
-- **Container:** one centred column, at most 80rem wide, with 16px side padding. The header's content and the main content share it. Main has 24px above and below.
-- **Header:** a full-width panel with a bottom rule. The wordmark and the navigation sit on one row with a 32px gap and wrap (8px between rows) when the window is narrow.
-- **Rhythm:** sections are 32px apart. A section's title row sits 12px above its content, with its actions at the right end of the same row. Notices and filters sit 12px above the table they belong to; the pager sits 12px below.
-- **Grids:** statistics tiles are one column, two from 640px and three from 1024px, with 12px gaps. Batch counts are two columns, four from 640px. A metric's two graphs are one column, two from 1024px, with a 16px gap. A job's fields are a two-column list with a fixed label column (8rem, 10rem from 640px).
-- **Tables:** full width inside their panel, left aligned, cells top aligned with 8px by 12px padding. A table wider than its panel scrolls sideways inside it; the page never does. Long names are shortened to their last path segment with the full name in a tooltip; long errors are clamped to two lines.
-- **Graphs:** a 150px plot with a 64px gutter for the two value labels (the maximum and zero) and a 22px strip for the first and last times. The width follows the panel.
-- **Lists:** 50 rows a page.
+One centred column, at most 84rem wide, with 1rem of side padding that becomes 2rem from 40rem. The band and the page share this column, so the wordmark lines up with the content below it.
+
+- **Band.** Wordmark, tabs and status sit on one baseline from 64rem. Below that the wordmark and status share the first row and the tabs take a full row beneath, scrolling sideways with no scrollbar; the current tab is scrolled into view.
+- **Page.** 2rem of space under the band, then sections stacked 2.5rem apart. A section is a headline row (at least 2.25rem tall, actions at its right) with 0.75rem under it, then its panel.
+- **Tiles.** Two columns, three from 48rem, six from 80rem, with a 0.75rem gap. From 48rem the note under a figure reserves two lines so the tiles in a row keep one height.
+- **Dashboard.** From 80rem, Supervisors and Queues sit side by side (1.1fr to 1fr, 2rem apart); Failed jobs runs the full width below. Graphs pair up from 64rem.
+- **Inside a panel.** 1.125rem of inline padding everywhere: table cells, list rows, tiles, notices. Rows are 0.625rem tall in padding and divided by a 2px soft line.
+- **Narrow screens.** Under 40rem a table marked for stacking turns each row into a wrapped block: the name takes the full width and each number is prefixed with its column's name in muted ink. Other tables scroll sideways inside their panel.
+- **Density.** Body text is 0.875rem and rows are compact; the surface is a tool read next to a terminal, so it stays dense inside round shapes.
 
 ## Elevation & Depth
 
-The system is flat. There are no shadows, no blur and no overlapping layers; nothing floats above anything else. Depth is two tones and a line: the ground, the panel that sits on it, and the 1px rule between them.
-
-Confirmations happen in place (the row's buttons are replaced by "Delete?" with Delete and Cancel), so the system has no modal, popover or dropdown, and needs no layer for one.
+Flat. There is no `box-shadow` anywhere in the stylesheet. Depth comes from three tones (ground, panel, sunk) and from the 2px line around every panel.
 
 **Shadow Vocabulary:** none.
 
 ### Named Rules
 
-**The Flat Panel Rule.** A surface is distinguished by its fill and its 1px border. If something seems to need a shadow, it needs a border or a stronger tone instead.
+**The No Shadow Rule.** A surface is separated by its 2px line and its tone. Hover changes a fill to `sunk` or a border to a deeper teal; nothing lifts.
 
 ## Shapes
 
-- **Two radii.** Containers (tiles, tables, graphs, field lists, notices, empty states, code blocks) have gently rounded corners (8px). Controls and marks (buttons, inputs, navigation items, tabs, badges, the progress track) have tight corners (4px).
-- **Borders are 1px and solid.** The one exception is the empty state, whose border is dashed to show that the panel is a placeholder.
-- **Badges** use an inset 1px ring of their own hue in place of a border.
-- **Focus** is a 2px outline 2px outside the element, never a change of border.
-- **Graph marks:** a 2px line with round joins and caps; points are 2.5px dots that grow to 4px when hovered or focused, with a 1px stroke in the panel colour so they stay distinct where they touch the line. The top guide is dashed (3px on, 3px off); the baseline is solid.
-- **No icons.** Controls are labelled with words.
+- **Pill (999px):** buttons, the text input, the segmented control, badges, the status pill, the yellow highlight on a wait, meters.
+- **Panel (16px):** panels, tiles, tables, graphs, the dashed empty state.
+- **12px:** notices, and the top corners of a tab; a tab's bottom corners are square so it joins the page.
+- **Slot (7px):** the 24px slot square.
+- **Borders are 2px.** Panels, buttons, inputs, slots, notices and the rules between rows all use 2px; the status dot is a 2px ring. The line weight is part of the friendliness, and a 1px hairline reads as a different system.
+- **Dashed** is reserved for the empty state: a 2px dashed edge in `slot-edge` around centred muted text.
+- **Graph marks** follow the same hand: a 3px line with round joins and caps, dots of 3.5px radius ringed in the panel colour, a solid 2px baseline and a dotted 2px rule at the maximum.
 
 ## Components
 
+### Band and tabs
+
+The identity of the surface. A full-width block of `gopher-blue` holding the wordmark, the tabs and the status pill. A tab is bold band ink with 12px top corners and 0.625rem by 1rem of padding; hover lays a translucent white over the band; the current tab is filled with `ground` and set in `ink`, so it is continuous with the page. A tab's focus ring is drawn 3px inside its edge.
+
+### Status pill
+
+A pill on the band with a 10px dot and the workers' state. The dot is a 2px ring, filled when running and hollow otherwise, so the state does not depend on colour. Resting fill is a translucent ink over the band; when paused the pill turns solid yellow.
+
 ### Buttons
 
-Small, quiet and labelled with a verb. All three kinds share one shape: tight corners (4px), a 1px border, 4px by 8px padding and the Label type.
+Pills with a 2px border, 0.3125rem by 0.875rem of padding and bold 0.8125rem text.
 
-- **Plain:** panel fill, control rule, slate text; ground fill on hover. In dark, `control-dark` fill, one step lighter on hover. The default for row actions (Retry, Pause, Continue, Cancel, Filter).
-- **Primary:** Signal Blue fill and border with white text; one step darker on hover (one step lighter in dark). One per section at most (Retry all, Retry failed).
-- **Danger:** panel fill with red text and a red border; a red tint on hover. For Delete, Terminate and Cancel batch, each of which asks to confirm in place.
-- **Disabled and busy:** 60% opacity. A disabled button shows the not-allowed cursor; a busy one shows the wait cursor and sets `aria-busy`.
-- **Pager buttons** are the same shape at Body size with no fill, and fade to 40% when there is no further page.
+- **Plain:** panel fill, teal text and border. Hover: `sunk` fill, deeper teal. Active: `line` fill.
+- **Primary:** teal fill, `on-teal` text. Hover and active: deeper teal. One per section at most (Retry all, a confirmation).
+- **Danger:** panel fill, berry text and border. Hover and active: `berry-soft` fill. Destructive actions are confirmed, in line or by a dialog.
+- **Disabled:** 50% opacity, not-allowed cursor. **Busy:** disabled, with a wait cursor and its label changed to the action in progress.
+- **Text button:** bold underlined text in the surrounding colour, for Dismiss inside a notice.
+
+### Links
+
+Teal, weight 600. The underline is always present but transparent, and fades in on hover over 150ms; a link standing alone in a sentence or beside a control shows it permanently. A row whose first cell is a link turns `sunk` on hover.
+
+### Input and segmented control
+
+The text input is a pill with a 2px `control-edge` border, mono text and a teal caret; hover and focus turn the border teal. The segmented control is a pill-shaped track with a 2px line and 3px of padding; each option is a bold teal pill, `sunk` on hover, and the current one is filled teal.
 
 ### Badges
 
-One word, in lower case, that names a status. Tight corners (4px), 2px by 6px padding, the Label type, a tinted fill, an inset ring and dark text of one hue, as the Status table sets out. A badge never wraps.
+Small pills (0.0625rem by 0.625rem padding, bold 0.75rem) with a soft fill and a dark ink of the same hue, no border. Five hues only; see The Five Hues Rule.
 
-### Tiles
+### Panels, tiles and tables
 
-One reading each. A panel (8px corners, 1px rule, 12px by 16px padding) with a Label in muted ink, the value in Display below it, and an optional note in muted Label type that says how old the reading is. A tile that names a queue shows `connection:queue` in monospace at 1rem in secondary ink, before the figure.
+A panel is a white surface with a 2px line and 16px corners. A tile is a panel with an uppercase teal label, a figure pushed to the bottom, and a muted note; while something waits, the Longest wait tile turns solid yellow, and its label, note and unit turn yellow ink. A table sits inside a panel: uppercase teal column heads, cells with 0.625rem by 1.125rem of padding, a 2px soft rule above each row, and the row with the longest wait wearing a yellow pill around its figure. Field lists use the same rows with a muted, semi-bold label in a fixed first column.
 
-### Tables
+### Notices and empty states
 
-The main way anything is listed. A panel with a head row in uppercase muted Label type on a ground fill (panel fill in dark) with a rule below it, and body rows divided by the row rule. Rows that lead somewhere take a ground fill on hover (a half-strength `control-dark` in dark), and the name in the first column is a monospace link.
+A notice is a 12px-cornered box with a 2px line, tinted by tone: berry for an error, green for success, yellow for a warning, each with a soft fill, a line and an ink of its own hue. A job's error is shown as an error notice set in mono. An empty state is the dashed panel described under Shapes, holding one plain sentence.
 
-### Field list
+### Slot row (signature)
 
-A job's fields: a panel of rows divided by the row rule, each a muted label in a fixed column and its value beside it, which may wrap anywhere.
+One square per job a supervisor may run. Each slot is 24px with 7px corners and a 2px `control-edge` border, 4px apart; a running job fills its slot with `fill` and a `fill-edge` border. A supervisor that splits its capacity between queues draws one group per queue, 12px apart, with the counts in muted text below. A paused supervisor's empty slots are tinted `warn-soft` and a paused badge takes the place of the counts. Past 40 slots the row becomes a meter: a 10px pill track filled to the share in use. The same meter, with its percentage beside it, shows a batch's progress.
 
-### Inputs
+### Graphs
 
-The tag filter is the only input. A text box with tight corners (4px), the control rule, 4px by 8px padding and the Mono type, because a tag is a value from code. Its label sits to its left in medium Body type, followed by a plain Filter button and, when a tag is set, a Clear link.
+A panel with a title, the reading of the hovered or focused point at its right, and a plot with a 64px gutter for the axis text. The line and dots are teal; a gap in the line is a period that was not recorded. Dots are reachable by keyboard with the arrow keys, and the focused dot takes a 3px ring in the focus colour.
 
-### Navigation
+### Focus and motion
 
-- **Main navigation:** a row of links in medium Body type with 6px by 12px padding and tight corners (4px). At rest, secondary ink; on hover, a faint fill and full ink; the current screen is inverted (ink fill, panel text) and marked with `aria-current`.
-- **Tabs** (Jobs and Queues on the Metrics screen): the same inversion for the current tab, with a 1px border and 4px by 12px padding; the other tab looks like a plain button.
-- **Links** in text are blue and underlined; links in tables and field lists are blue and underlined on hover only. A detail page begins with a back link in Body type.
+Every focusable element takes a 3px outline in `focus`, offset 2px: band ink in light, yellow in dark. Motion is state feedback only: 150ms ease-out for colour on controls and links, 200ms ease-out for tiles, slots and meters, and one 260ms scale-in (from 0.55, `cubic-bezier(0.16, 1, 0.3, 1)`) when a slot fills. Under reduced motion all of it is removed.
 
-### Notices
+### Named Rules
 
-A message about the result of an action or the state of the data. A panel shape (8px corners, 1px border, 8px by 16px padding, Body type) in one status hue: red for an error (`role="alert"`), emerald for success, amber for a warning. Result notices carry an underlined Dismiss at the right.
-
-### Empty and loading states
-
-- **Empty:** a dashed control-rule border with no fill, 32px of vertical padding, and one centred sentence in muted Body type that says what is absent ("No queues in use").
-- **Loading:** the word "Loading…" centred in muted Body type, with `role="status"`. There is no spinner or skeleton.
-- **No value:** a muted dash in place of the figure.
-
-### Progress bar
-
-An 8px by 128px track with tight corners (4px), filled in Signal Blue, followed by the percentage in tabular figures.
-
-### Graph (signature)
-
-A line graph of one measurement across the kept snapshots, in a panel with 16px padding. Its title is at the top left in semibold Body type; the value and time of the hovered or focused point appear at the top right. It has exactly two value labels (the maximum and zero) and two time labels (first and last). A period that was not recorded breaks the line; a period where nothing finished is a point at zero. Each point is focusable and reachable with the arrow, Home and End keys, and the same data is given to screen readers as a table. An empty graph says "No data in this period." where the plot would be.
+**The Slot Rule.** Capacity is drawn, not only stated: one square per job, filled while a job runs. The squares are hidden from screen readers and the counts beside them carry the same facts in text.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** label every figure with what it measures and its period ("Jobs past hour", "per 5 min"), and say when a reading is old ("as of 12 minutes ago").
-- **Do** set anything that comes from code (names, IDs, queues, tags, errors, data) in the system monospace stack.
-- **Do** use tabular figures for every count, duration and percentage.
-- **Do** keep to the two radii: 8px for containers, 4px for controls and marks.
-- **Do** specify both schemes for every new colour, and check contrast against WCAG 2.2 AA in each.
-- **Do** separate surfaces with a fill and a 1px rule.
-- **Do** confirm destructive actions in place, in the row or title bar where they were started.
-- **Do** keep the 2px Focus Blue outline, offset 2px, on every focusable element.
-- **Do** give a status a word as well as a hue, so colour is never the only signal.
+- **Do** keep the band a solid `gopher-blue` block in light and `gopher-blue-dark` in dark, with the current tab filled in `ground`.
+- **Do** set headings and figures in Work Sans at weight 800, and values from code in the system monospace.
+- **Do** separate surfaces with a 2px line and a change of tone between `ground`, `panel` and `sunk`.
+- **Do** use pills (999px) for buttons, inputs, segments and badges, and 16px corners for panels.
+- **Do** keep yellow for what is waiting or paused, berry for failures, and blue and teal for the band, links, actions, running work and fills.
+- **Do** give every new token a light value on `:root` and a dark value under `prefers-color-scheme: dark`, and check both against WCAG 2.2 AA.
+- **Do** pair every colour signal with text or shape: a badge has its word, the status dot is filled or hollow, the slots have their counts.
+- **Do** embed anything the dashboard needs. The font is one woff2 file inside the package.
 
 ### Don't:
 
-- **Don't** use blue for anything that cannot be followed or acted on, or any other hue for anything that is not a status.
-- **Don't** add shadows, gradients, glass, glow or blur.
-- **Don't** add a logo, a brand colour, a web font or an illustration; the wordmark is `queue-go` in monospace and that is all.
-- **Don't** fetch fonts, icons or any other asset from outside the embedded build.
-- **Don't** enlarge a figure into a hero number; the largest type is the 1.5rem tile value.
-- **Don't** present an estimate as a measurement, or draw a line across a period that was not recorded.
-- **Don't** add motion for its own sake. Nothing in the system animates today, and a list that refreshes every three seconds must not move under the reader.
-- **Don't** open a modal, popover or dropdown where an in-place control will do.
-- **Don't** replace a word with an icon.
+- **Don't** add shadows, to anything, in either scheme.
+- **Don't** use gradients, glass, glow, hero numbers or decorative illustration.
+- **Don't** fall back to grey cards with one accent: the ground, lines and muted ink all carry the blue hue.
+- **Don't** add a sixth badge hue, or use yellow in the data for anything that is not waiting or paused.
+- **Don't** fetch a font, an icon set or any other file from outside the package.
+- **Don't** use a 1px hairline where the system uses 2px.
+- **Don't** set an uppercase label above a heading; the label style names a figure or a table column only.
+- **Don't** add a theme switch; the scheme follows the system.

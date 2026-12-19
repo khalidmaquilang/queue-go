@@ -1,14 +1,14 @@
 import { useCallback, useState } from 'react';
 import { ApiError, cancelBatch, getBatch, retryBatch } from '../api';
-import { Badge, Button, Empty, ErrorNotice, Loading, Pager, ProgressBar, Section, Time } from '../components';
+import { Badge, Button, Empty, ErrorNotice, Loading, Notice, Pager, ProgressBar, Section, Time } from '../components';
 import { usePolling } from '../usePolling';
 import { JobsTable } from './Jobs';
 
 function Count({ label, value }: { label: string; value: number }) {
 	return (
-		<div className="rounded-lg border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
-			<dt className="text-xs text-slate-500 uppercase dark:text-slate-400">{label}</dt>
-			<dd className="text-xl font-semibold tabular-nums">{value}</dd>
+		<div className="qg-panel qg-tile">
+			<dt className="qg-tile-label">{label}</dt>
+			<dd className="qg-tile-value">{value.toLocaleString()}</dd>
 		</div>
 	);
 }
@@ -51,7 +51,7 @@ export function BatchDetail({ id }: { id: string }) {
 		return (
 			<Section title="Batch">
 				<Empty>
-					This batch is not tracked: all of its jobs may have been pruned. <span className="font-mono">{id}</span>
+					This batch is not tracked: all of its jobs may have been pruned. <span className="qg-mono">{id}</span>
 				</Empty>
 			</Section>
 		);
@@ -62,8 +62,8 @@ export function BatchDetail({ id }: { id: string }) {
 	const actions =
 		batch && batch.status !== 'gone' ? (
 			confirmingCancel ? (
-				<div className="flex items-center gap-2 text-sm">
-					<span>Cancel this batch?</span>
+				<div className="flex flex-wrap items-center gap-2">
+					<span className="font-semibold">Cancel this batch?</span>
 					<Button kind="danger" onClick={cancel}>
 						Cancel batch
 					</Button>
@@ -91,28 +91,18 @@ export function BatchDetail({ id }: { id: string }) {
 			<Section title={batch ? batch.name || 'Batch' : 'Batch'} actions={actions}>
 				{error && <ErrorNotice error={error} />}
 				{notice && (
-					<div
-						role="status"
-						className={`mb-3 flex items-start justify-between gap-4 rounded-lg border px-4 py-2 text-sm ${
-							notice.ok
-								? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-								: 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200'
-						}`}
-					>
-						<span>{notice.text}</span>
-						<button type="button" onClick={() => setNotice(null)} className="underline">
-							Dismiss
-						</button>
-					</div>
+					<Notice ok={notice.ok} onDismiss={() => setNotice(null)}>
+						{notice.text}
+					</Notice>
 				)}
 				{!batch && !error && <Loading />}
 				{batch && (
-					<div className="space-y-4 text-sm">
+					<div className="space-y-4">
 						<div className="flex flex-wrap items-center gap-3">
-							<span className="font-mono">{batch.id}</span>
+							<span className="qg-mono">{batch.id}</span>
 							<Badge value={batch.status} />
 							{batch.created_at && (
-								<span className="text-slate-500 dark:text-slate-400">
+								<span className="qg-muted">
 									Created <Time value={batch.created_at} />
 								</span>
 							)}

@@ -4,171 +4,603 @@
   "title": "Design System: queue-go",
   "extensions": {
     "colorMeta": {
-      "ground": { "role": "neutral", "displayName": "Ground", "canonical": "oklch(98.4% .003 247.858)", "tonalRamp": ["oklch(12.9% .042 264.695)", "oklch(20.8% .042 265.755)", "oklch(27.9% .041 260.031)", "oklch(44.6% .043 257.281)", "oklch(70.4% .04 256.788)", "oklch(86.9% .022 252.894)", "oklch(92.9% .013 255.508)", "oklch(98.4% .003 247.858)"] },
-      "ground-dark": { "role": "neutral", "displayName": "Ground (dark)", "canonical": "oklch(12.9% .042 264.695)" },
-      "panel": { "role": "neutral", "displayName": "Panel", "canonical": "#fff" },
-      "panel-dark": { "role": "neutral", "displayName": "Panel (dark)", "canonical": "oklch(20.8% .042 265.755)" },
-      "control-dark": { "role": "neutral", "displayName": "Control (dark)", "canonical": "oklch(27.9% .041 260.031)" },
-      "rule": { "role": "neutral", "displayName": "Rule", "canonical": "oklch(92.9% .013 255.508)" },
-      "rule-dark": { "role": "neutral", "displayName": "Rule (dark)", "canonical": "oklch(27.9% .041 260.031)" },
-      "rule-control": { "role": "neutral", "displayName": "Control Rule", "canonical": "oklch(86.9% .022 252.894)" },
-      "rule-control-dark": { "role": "neutral", "displayName": "Control Rule (dark)", "canonical": "oklch(37.2% .044 257.287)" },
-      "row-rule": { "role": "neutral", "displayName": "Row Rule", "canonical": "oklch(96.8% .007 247.896)" },
-      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "oklch(20.8% .042 265.755)", "tonalRamp": ["oklch(12.9% .042 264.695)", "oklch(20.8% .042 265.755)", "oklch(27.9% .041 260.031)", "oklch(37.2% .044 257.287)", "oklch(55.4% .046 257.417)", "oklch(70.4% .04 256.788)", "oklch(86.9% .022 252.894)", "oklch(96.8% .007 247.896)"] },
-      "ink-dark": { "role": "neutral", "displayName": "Ink (dark)", "canonical": "oklch(96.8% .007 247.896)" },
-      "ink-secondary": { "role": "neutral", "displayName": "Secondary Ink", "canonical": "oklch(44.6% .043 257.281)" },
-      "ink-secondary-dark": { "role": "neutral", "displayName": "Secondary Ink (dark)", "canonical": "oklch(86.9% .022 252.894)" },
-      "ink-muted": { "role": "neutral", "displayName": "Muted Ink", "canonical": "oklch(55.4% .046 257.417)" },
-      "ink-muted-dark": { "role": "neutral", "displayName": "Muted Ink (dark)", "canonical": "oklch(70.4% .04 256.788)" },
-      "signal-blue": { "role": "primary", "displayName": "Signal Blue", "canonical": "oklch(54.6% .245 262.881)", "tonalRamp": ["oklch(17% .06 266)", "oklch(30% .13 266)", "oklch(48.8% .243 264.376)", "oklch(54.6% .245 262.881)", "oklch(62.3% .214 259.815)", "oklch(70.7% .165 254.624)", "oklch(86% .07 254)", "oklch(95% .02 254)"] },
-      "signal-blue-hover": { "role": "primary", "displayName": "Signal Blue (hover, link text)", "canonical": "oklch(48.8% .243 264.376)" },
-      "signal-blue-dark": { "role": "primary", "displayName": "Signal Blue (dark)", "canonical": "oklch(70.7% .165 254.624)" },
-      "focus-blue": { "role": "primary", "displayName": "Focus Blue", "canonical": "oklch(62.3% .214 259.815)" },
-      "status-failed": { "role": "status", "displayName": "Failed Red", "canonical": "oklch(44.4% .177 26.899)", "tonalRamp": ["oklch(16% .05 26)", "oklch(25.8% .092 26.042)", "oklch(44.4% .177 26.899)", "oklch(50.5% .213 27.518)", "oklch(66% .17 23)", "oklch(80.8% .114 19.571)", "oklch(88.5% .062 18.334)", "oklch(97.1% .013 17.38)"] },
-      "status-completed": { "role": "status", "displayName": "Completed Emerald", "canonical": "oklch(43.2% .095 166.913)", "tonalRamp": ["oklch(16% .03 172)", "oklch(26.2% .051 172.552)", "oklch(43.2% .095 166.913)", "oklch(50.8% .118 165.612)", "oklch(68% .14 165)", "oklch(84.5% .143 164.978)", "oklch(90.5% .093 164.15)", "oklch(97.9% .021 166.113)"] },
-      "status-running": { "role": "status", "displayName": "Running Sky", "canonical": "oklch(44.3% .11 240.79)", "tonalRamp": ["oklch(17% .04 243)", "oklch(29.3% .066 243.157)", "oklch(44.3% .11 240.79)", "oklch(50% .134 242.749)", "oklch(67% .13 236)", "oklch(82.8% .111 230.318)", "oklch(90.1% .058 230.902)", "oklch(97.7% .013 236.62)"] },
-      "status-delayed": { "role": "status", "displayName": "Delayed Amber", "canonical": "oklch(47.3% .137 46.201)", "tonalRamp": ["oklch(17% .04 46)", "oklch(27.9% .077 45.635)", "oklch(47.3% .137 46.201)", "oklch(55.5% .163 48.998)", "oklch(72% .17 70)", "oklch(87.9% .169 91.605)", "oklch(92.4% .12 95.746)", "oklch(98.7% .022 95.277)"] },
-      "status-retrying": { "role": "status", "displayName": "Retrying Orange", "canonical": "oklch(47% .157 37.304)", "tonalRamp": ["oklch(16% .04 36)", "oklch(26.6% .079 36.259)", "oklch(47% .157 37.304)", "oklch(55.3% .195 38.402)", "oklch(70% .17 52)", "oklch(83.7% .128 66.29)", "oklch(90.1% .076 70.697)", "oklch(98% .016 73.684)"] },
-      "status-released": { "role": "status", "displayName": "Released Violet", "canonical": "oklch(43.2% .232 292.759)", "tonalRamp": ["oklch(17% .07 291)", "oklch(28.3% .141 291.089)", "oklch(43.2% .232 292.759)", "oklch(49.1% .27 292.581)", "oklch(66% .19 293)", "oklch(81.1% .111 293.571)", "oklch(89.4% .057 293.283)", "oklch(96.9% .016 293.756)"] },
-      "status-missing-models": { "role": "status", "displayName": "Missing Models Fuchsia", "canonical": "oklch(45.2% .211 324.591)", "tonalRamp": ["oklch(17% .07 325)", "oklch(29.3% .136 325.661)", "oklch(45.2% .211 324.591)", "oklch(51.8% .253 323.949)", "oklch(68% .2 322)", "oklch(83.3% .145 321.434)", "oklch(90.3% .076 319.62)", "oklch(97.7% .017 320.058)"] },
-      "status-inert": { "role": "status", "displayName": "Inert Zinc", "canonical": "oklch(37% .013 285.805)", "tonalRamp": ["oklch(15% .005 286)", "oklch(27.4% .006 286.033)", "oklch(37% .013 285.805)", "oklch(44.2% .017 285.786)", "oklch(65% .012 286)", "oklch(87.1% .006 286.286)", "oklch(92% .004 286)", "oklch(96.7% .001 286.375)"] }
+      "gopher-blue": {
+        "role": "primary",
+        "displayName": "Gopher Blue",
+        "canonical": "#00add8",
+        "tonalRamp": [
+          "#04222b",
+          "#06566a",
+          "#00708a",
+          "#00add8",
+          "#5fd4ee",
+          "#8fe2f5",
+          "#d4f1f9",
+          "#f1f9fc"
+        ]
+      },
+      "gopher-blue-dark": {
+        "role": "primary",
+        "displayName": "Gopher Blue (dark band)",
+        "canonical": "#06566a"
+      },
+      "band-ink": {
+        "role": "primary",
+        "displayName": "Band Ink",
+        "canonical": "#04222b"
+      },
+      "band-ink-dark": {
+        "role": "primary",
+        "displayName": "Band Ink (dark)",
+        "canonical": "#e9f8fc"
+      },
+      "band-hover": {
+        "role": "primary",
+        "displayName": "Band Hover",
+        "canonical": "rgb(255 255 255 / 0.28)"
+      },
+      "band-hover-dark": {
+        "role": "primary",
+        "displayName": "Band Hover (dark)",
+        "canonical": "rgb(255 255 255 / 0.12)"
+      },
+      "band-chip": {
+        "role": "primary",
+        "displayName": "Band Chip",
+        "canonical": "rgb(4 34 43 / 0.12)"
+      },
+      "band-chip-dark": {
+        "role": "primary",
+        "displayName": "Band Chip (dark)",
+        "canonical": "rgb(0 0 0 / 0.25)"
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "#f1f9fc"
+      },
+      "ground-dark": {
+        "role": "neutral",
+        "displayName": "Ground (dark)",
+        "canonical": "#071c23"
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#ffffff"
+      },
+      "panel-dark": {
+        "role": "neutral",
+        "displayName": "Panel (dark)",
+        "canonical": "#0d2a33"
+      },
+      "sunk": {
+        "role": "neutral",
+        "displayName": "Sunk",
+        "canonical": "#eaf6fa"
+      },
+      "sunk-dark": {
+        "role": "neutral",
+        "displayName": "Sunk (dark)",
+        "canonical": "#123641"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#cde8f0"
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Line (dark)",
+        "canonical": "#1c4654"
+      },
+      "line-soft": {
+        "role": "neutral",
+        "displayName": "Soft Line",
+        "canonical": "#e4f3f7"
+      },
+      "line-soft-dark": {
+        "role": "neutral",
+        "displayName": "Soft Line (dark)",
+        "canonical": "#153843"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#142229",
+        "tonalRamp": [
+          "#071c23",
+          "#142229",
+          "#3b5059",
+          "#56707a",
+          "#8fb0bb",
+          "#bad3db",
+          "#e6f5f9",
+          "#f1f9fc"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "#e6f5f9"
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Secondary Ink",
+        "canonical": "#3b5059"
+      },
+      "ink-secondary-dark": {
+        "role": "neutral",
+        "displayName": "Secondary Ink (dark)",
+        "canonical": "#bad3db"
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#56707a"
+      },
+      "ink-muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted Ink (dark)",
+        "canonical": "#8fb0bb"
+      },
+      "teal": {
+        "role": "primary",
+        "displayName": "Deep Teal",
+        "canonical": "#00708a",
+        "tonalRamp": [
+          "#071c23",
+          "#0d2a33",
+          "#00586d",
+          "#00708a",
+          "#4f93a6",
+          "#a9d6e2",
+          "#cde8f0",
+          "#eaf6fa"
+        ]
+      },
+      "teal-dark": {
+        "role": "primary",
+        "displayName": "Deep Teal (dark)",
+        "canonical": "#5fd4ee"
+      },
+      "teal-deep": {
+        "role": "primary",
+        "displayName": "Deep Teal (hover)",
+        "canonical": "#00586d"
+      },
+      "teal-deep-dark": {
+        "role": "primary",
+        "displayName": "Deep Teal (hover, dark)",
+        "canonical": "#8fe2f5"
+      },
+      "on-teal": {
+        "role": "primary",
+        "displayName": "On Teal",
+        "canonical": "#ffffff"
+      },
+      "on-teal-dark": {
+        "role": "primary",
+        "displayName": "On Teal (dark)",
+        "canonical": "#04222b"
+      },
+      "fill": {
+        "role": "primary",
+        "displayName": "Fill",
+        "canonical": "#00add8"
+      },
+      "fill-edge": {
+        "role": "primary",
+        "displayName": "Fill Edge",
+        "canonical": "#00708a"
+      },
+      "fill-edge-dark": {
+        "role": "primary",
+        "displayName": "Fill Edge (dark)",
+        "canonical": "#7fe0f5"
+      },
+      "slot-edge": {
+        "role": "neutral",
+        "displayName": "Slot Edge",
+        "canonical": "#a9d6e2"
+      },
+      "slot-edge-dark": {
+        "role": "neutral",
+        "displayName": "Slot Edge (dark)",
+        "canonical": "#2c6272"
+      },
+      "control-edge": {
+        "role": "neutral",
+        "displayName": "Control Edge",
+        "canonical": "#5a95a6"
+      },
+      "control-edge-dark": {
+        "role": "neutral",
+        "displayName": "Control Edge (dark)",
+        "canonical": "#4f93a6"
+      },
+      "blue-soft": {
+        "role": "status",
+        "displayName": "Running Blue (soft)",
+        "canonical": "#d4f1f9"
+      },
+      "blue-soft-dark": {
+        "role": "status",
+        "displayName": "Running Blue (soft, dark)",
+        "canonical": "#0b4656"
+      },
+      "wait-yellow": {
+        "role": "secondary",
+        "displayName": "Wait Yellow",
+        "canonical": "#fddd00",
+        "tonalRamp": [
+          "#332c00",
+          "#3a3300",
+          "#5b4e00",
+          "#6b5e00",
+          "#e6cc3a",
+          "#fddd00",
+          "#fff6b8",
+          "#fffbe0"
+        ]
+      },
+      "wait-yellow-ink": {
+        "role": "secondary",
+        "displayName": "Wait Yellow Ink",
+        "canonical": "#332c00"
+      },
+      "warn-ink": {
+        "role": "secondary",
+        "displayName": "Warning Ink",
+        "canonical": "#5b4e00"
+      },
+      "warn-ink-dark": {
+        "role": "secondary",
+        "displayName": "Warning Ink (dark)",
+        "canonical": "#fddd00"
+      },
+      "warn-soft": {
+        "role": "secondary",
+        "displayName": "Warning Soft",
+        "canonical": "#fff6b8"
+      },
+      "warn-soft-dark": {
+        "role": "secondary",
+        "displayName": "Warning Soft (dark)",
+        "canonical": "#3a3300"
+      },
+      "warn-line": {
+        "role": "secondary",
+        "displayName": "Warning Line",
+        "canonical": "#e6cc3a"
+      },
+      "warn-line-dark": {
+        "role": "secondary",
+        "displayName": "Warning Line (dark)",
+        "canonical": "#6b5e00"
+      },
+      "berry": {
+        "role": "tertiary",
+        "displayName": "Berry",
+        "canonical": "#b3264f",
+        "tonalRamp": [
+          "#43121f",
+          "#7a2440",
+          "#b3264f",
+          "#d9537a",
+          "#f0aec1",
+          "#ff9db8",
+          "#fce6ec",
+          "#fef4f7"
+        ]
+      },
+      "berry-dark": {
+        "role": "tertiary",
+        "displayName": "Berry (dark)",
+        "canonical": "#ff9db8"
+      },
+      "berry-soft": {
+        "role": "tertiary",
+        "displayName": "Berry Soft",
+        "canonical": "#fce6ec"
+      },
+      "berry-soft-dark": {
+        "role": "tertiary",
+        "displayName": "Berry Soft (dark)",
+        "canonical": "#43121f"
+      },
+      "berry-line": {
+        "role": "tertiary",
+        "displayName": "Berry Line",
+        "canonical": "#f0aec1"
+      },
+      "berry-line-dark": {
+        "role": "tertiary",
+        "displayName": "Berry Line (dark)",
+        "canonical": "#7a2440"
+      },
+      "ok-green": {
+        "role": "tertiary",
+        "displayName": "Finished Green",
+        "canonical": "#0b6b3a",
+        "tonalRamp": [
+          "#0e3a26",
+          "#0b6b3a",
+          "#1f6b45",
+          "#3fae75",
+          "#84e3ad",
+          "#9fddb9",
+          "#dbf5e5",
+          "#f1fbf5"
+        ]
+      },
+      "ok-green-dark": {
+        "role": "tertiary",
+        "displayName": "Finished Green (dark)",
+        "canonical": "#84e3ad"
+      },
+      "ok-soft": {
+        "role": "tertiary",
+        "displayName": "Finished Green Soft",
+        "canonical": "#dbf5e5"
+      },
+      "ok-soft-dark": {
+        "role": "tertiary",
+        "displayName": "Finished Green Soft (dark)",
+        "canonical": "#0e3a26"
+      },
+      "ok-line": {
+        "role": "tertiary",
+        "displayName": "Finished Green Line",
+        "canonical": "#9fddb9"
+      },
+      "ok-line-dark": {
+        "role": "tertiary",
+        "displayName": "Finished Green Line (dark)",
+        "canonical": "#1f6b45"
+      },
+      "focus": {
+        "role": "primary",
+        "displayName": "Focus",
+        "canonical": "#04222b"
+      },
+      "focus-dark": {
+        "role": "secondary",
+        "displayName": "Focus (dark)",
+        "canonical": "#fddd00"
+      }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "The value in a statistics tile; batch counts at 1.25rem." },
-      "headline": { "displayName": "Headline", "purpose": "Section titles." },
-      "title": { "displayName": "Title", "purpose": "The queue-go wordmark in the header, and nothing else." },
-      "body": { "displayName": "Body", "purpose": "Table cells, field lists, notices, pager text and empty states." },
-      "label": { "displayName": "Label", "purpose": "Tile labels and notes, badges, buttons; uppercase in table heads." },
-      "mono": { "displayName": "Mono", "purpose": "Names, IDs, connections, queues and tags in tables and field lists." },
-      "mono-small": { "displayName": "Mono Small", "purpose": "Errors and job data." }
+      "display": {
+        "displayName": "Display",
+        "purpose": "The wordmark only: 2.75rem from 64rem wide, 2rem below, with its hyphen in yellow."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The title of each section; set in mono at the same size and weight when the title is a name from code."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "The caption of a graph."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "The reading in a tile, with tabular numerals; its unit follows at 0.8125rem, weight 600, muted."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Everything else; emphasis is weight 600 or 700."
+      },
+      "tab": {
+        "displayName": "Tab",
+        "purpose": "The tabs in the band."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Buttons and segments."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase teal name of a tile figure or a table column; never above a heading."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Values from code: job names, queues, connections, IDs, tags, errors, JSON. 0.75rem for error text and data blocks."
+      }
     },
     "shadows": [],
-    "motion": [],
+    "motion": [
+      {
+        "name": "control",
+        "value": "150ms ease-out",
+        "purpose": "Colour changes on tabs, buttons, inputs, segments and link underlines."
+      },
+      {
+        "name": "state",
+        "value": "200ms ease-out",
+        "purpose": "Tile turning yellow, slot colour, meter width."
+      },
+      {
+        "name": "slot-fill",
+        "value": "260ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "A slot scales in from 0.55 when a job starts running in it."
+      },
+      {
+        "name": "reduced",
+        "value": "animation: none; transition-duration: 0.01ms",
+        "purpose": "Under prefers-reduced-motion all animation and transition is removed."
+      }
+    ],
     "breakpoints": [
-      { "name": "sm", "value": "640px" },
-      { "name": "lg", "value": "1024px" }
+      {
+        "name": "sm",
+        "value": "40rem"
+      },
+      {
+        "name": "md",
+        "value": "48rem"
+      },
+      {
+        "name": "lg",
+        "value": "64rem"
+      },
+      {
+        "name": "xl",
+        "value": "80rem"
+      },
+      {
+        "name": "container",
+        "value": "84rem"
+      }
     ]
   },
   "components": [
     {
+      "name": "Band and Tabs",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "The gopher-blue header: wordmark, tabs joined to the page, and the status pill.",
+      "html": "<header class=\"ds-band\"><p class=\"ds-wordmark\">queue<span>-</span>go</p><nav aria-label=\"Main\"><ul class=\"ds-tabs\"><li><a class=\"ds-tab\" href=\"#\" aria-current=\"page\">Dashboard</a></li><li><a class=\"ds-tab\" href=\"#\">Metrics</a></li><li><a class=\"ds-tab\" href=\"#\">Failed</a></li></ul></nav><p class=\"ds-state\" data-state=\"running\"><span class=\"ds-state-dot\" aria-hidden=\"true\"></span>Running · 3 supervisors</p></header>",
+      "css": ".ds-band { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 40px; padding: 20px 24px 0; background: var(--qg-band, #00add8); color: var(--qg-band-ink, #04222b); font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif; font-size: 0.875rem; line-height: 1.5; } .ds-wordmark { margin: 0; padding-bottom: 16px; font-size: 2rem; font-weight: 800; line-height: 1; letter-spacing: -0.02em; } .ds-wordmark span { color: var(--qg-yellow, #fddd00); } .ds-tabs { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; } .ds-tab { display: block; padding: 10px 16px; border-radius: 12px 12px 0 0; font-size: 0.9375rem; font-weight: 700; white-space: nowrap; color: var(--qg-band-ink, #04222b); text-decoration: none; transition: background-color 150ms ease-out; } .ds-tab:hover { background: var(--qg-band-hover, rgb(255 255 255 / 0.28)); } .ds-tab[aria-current='page'] { background: var(--qg-ground, #f1f9fc); color: var(--qg-ink, #142229); } .ds-tab:focus-visible { outline: 3px solid var(--qg-focus, #04222b); outline-offset: -3px; } .ds-state { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px auto; padding: 5px 14px; border-radius: 999px; background: var(--qg-band-chip, rgb(4 34 43 / 0.12)); font-weight: 700; white-space: nowrap; } .ds-state[data-state='paused'] { background: var(--qg-yellow, #fddd00); color: var(--qg-yellow-ink, #332c00); } .ds-state-dot { width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid currentColor; } .ds-state[data-state='running'] .ds-state-dot { background: currentColor; }"
+    },
+    {
       "name": "Plain Button",
       "kind": "button",
-      "refersTo": "button-plain",
-      "description": "The default for row actions: Retry, Pause, Continue, Cancel, Filter.",
-      "html": "<button type=\"button\" class=\"ds-btn ds-btn-plain\">Retry</button>",
-      "css": ".ds-btn { font: 500 0.75rem/1.333 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; padding: 4px 8px; border: 1px solid; border-radius: 4px; white-space: nowrap; cursor: pointer; } .ds-btn:focus-visible { outline: 2px solid oklch(62.3% .214 259.815); outline-offset: 2px; } .ds-btn:disabled { opacity: .6; cursor: not-allowed; } .ds-btn-plain { background: #fff; color: oklch(37.2% .044 257.287); border-color: oklch(86.9% .022 252.894); } .ds-btn-plain:hover { background: oklch(98.4% .003 247.858); } @media (prefers-color-scheme: dark) { .ds-btn-plain { background: oklch(27.9% .041 260.031); color: oklch(92.9% .013 255.508); border-color: oklch(37.2% .044 257.287); } .ds-btn-plain:hover { background: oklch(37.2% .044 257.287); } }"
+      "refersTo": "button",
+      "description": "The default action: Pause, Retry, Filter, Previous, Next, Cancel.",
+      "html": "<button type=\"button\" class=\"ds-btn\">Pause</button> <button type=\"button\" class=\"ds-btn\" disabled>Previous</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; padding: 5px 14px; border: 2px solid var(--qg-teal, #00708a); border-radius: 999px; background: var(--qg-panel, #fff); color: var(--qg-teal, #00708a); font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif; font-size: 0.8125rem; font-weight: 700; line-height: 1.25; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out; } .ds-btn:hover:not(:disabled) { background: var(--qg-sunk, #eaf6fa); border-color: var(--qg-teal-deep, #00586d); color: var(--qg-teal-deep, #00586d); } .ds-btn:active:not(:disabled) { background: var(--qg-line, #cde8f0); } .ds-btn:focus-visible { outline: 3px solid var(--qg-focus, #04222b); outline-offset: 2px; } .ds-btn:disabled { opacity: 0.5; cursor: not-allowed; }"
     },
     {
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "At most one per section: Retry all, Retry failed.",
-      "html": "<button type=\"button\" class=\"ds-btn ds-btn-primary\">Retry all</button>",
-      "css": ".ds-btn { font: 500 0.75rem/1.333 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; padding: 4px 8px; border: 1px solid; border-radius: 4px; white-space: nowrap; cursor: pointer; } .ds-btn:focus-visible { outline: 2px solid oklch(62.3% .214 259.815); outline-offset: 2px; } .ds-btn:disabled { opacity: .6; cursor: not-allowed; } .ds-btn-primary { background: oklch(54.6% .245 262.881); border-color: oklch(54.6% .245 262.881); color: #fff; } .ds-btn-primary:hover { background: oklch(48.8% .243 264.376); } @media (prefers-color-scheme: dark) { .ds-btn-primary { border-color: oklch(62.3% .214 259.815); } .ds-btn-primary:hover { background: oklch(62.3% .214 259.815); } }"
+      "description": "The one filled action of a section: Retry all, or the confirming step.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Retry all</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; padding: 5px 14px; border: 2px solid var(--qg-teal, #00708a); border-radius: 999px; background: var(--qg-teal, #00708a); color: var(--qg-on-teal, #fff); font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif; font-size: 0.8125rem; font-weight: 700; line-height: 1.25; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease-out, border-color 150ms ease-out; } .ds-btn-primary:hover:not(:disabled), .ds-btn-primary:active:not(:disabled) { background: var(--qg-teal-deep, #00586d); border-color: var(--qg-teal-deep, #00586d); } .ds-btn-primary:focus-visible { outline: 3px solid var(--qg-focus, #04222b); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }"
     },
     {
       "name": "Danger Button",
       "kind": "button",
       "refersTo": "button-danger",
-      "description": "Delete, Terminate and Cancel batch; each confirms in place.",
-      "html": "<button type=\"button\" class=\"ds-btn ds-btn-danger\">Delete</button>",
-      "css": ".ds-btn { font: 500 0.75rem/1.333 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; padding: 4px 8px; border: 1px solid; border-radius: 4px; white-space: nowrap; cursor: pointer; } .ds-btn:focus-visible { outline: 2px solid oklch(62.3% .214 259.815); outline-offset: 2px; } .ds-btn:disabled { opacity: .6; cursor: not-allowed; } .ds-btn-danger { background: #fff; color: oklch(50.5% .213 27.518); border-color: oklch(80.8% .114 19.571); } .ds-btn-danger:hover { background: oklch(97.1% .013 17.38); } @media (prefers-color-scheme: dark) { .ds-btn-danger { background: oklch(27.9% .041 260.031); color: oklch(80.8% .114 19.571); border-color: oklch(44.4% .177 26.899); } .ds-btn-danger:hover { background: oklch(25.8% .092 26.042); } }"
+      "description": "A destructive action, always confirmed: Delete, Terminate, Cancel a batch.",
+      "html": "<button type=\"button\" class=\"ds-btn-danger\">Delete</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; padding: 5px 14px; border: 2px solid var(--qg-berry, #b3264f); border-radius: 999px; background: var(--qg-panel, #fff); color: var(--qg-berry, #b3264f); font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif; font-size: 0.8125rem; font-weight: 700; line-height: 1.25; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease-out; } .ds-btn-danger:hover:not(:disabled), .ds-btn-danger:active:not(:disabled) { background: var(--qg-berry-soft, #fce6ec); } .ds-btn-danger:focus-visible { outline: 3px solid var(--qg-focus, #04222b); outline-offset: 2px; } .ds-btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Tag Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "The one text field: a pill with mono text, filtering a job list by an exact tag.",
+      "html": "<label class=\"ds-field\">Tag <input type=\"text\" class=\"ds-input\" value=\"user:5\"></label>",
+      "css": ".ds-field { display: inline-flex; align-items: center; gap: 8px; font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif; font-size: 0.875rem; font-weight: 700; color: var(--qg-ink, #142229); } .ds-input { width: 224px; padding: 5px 14px; border: 2px solid var(--qg-edge, #5a95a6); border-radius: 999px; background: var(--qg-panel, #fff); color: var(--qg-ink, #142229); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size: 0.8125rem; line-height: 1.25rem; caret-color: var(--qg-teal, #00708a); transition: border-color 150ms ease-out; } .ds-input:hover, .ds-input:focus { border-color: var(--qg-teal, #00708a); } .ds-input:focus-visible { outline: 3px solid var(--qg-focus, #04222b); outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "nav",
+      "refersTo": "segment",
+      "description": "Switches a screen between two views of the same data (Jobs and Queues metrics).",
+      "html": "<div class=\"ds-seg\"><a href=\"#\" aria-current=\"page\">Jobs</a><a href=\"#\">Queues</a></div>",
+      "css": ".ds-seg { display: inline-flex; padding: 3px; border: 2px solid var(--qg-line, #cde8f0); border-radius: 999px; background: var(--qg-panel, #fff); font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif; } .ds-seg a { display: block; padding: 3px 14px; border-radius: 999px; font-size: 0.8125rem; font-weight: 700; line-height: 1.5; color: var(--qg-teal, #00708a); text-decoration: none; transition: background-color 150ms ease-out; } .ds-seg a:hover { background: var(--qg-sunk, #eaf6fa); } .ds-seg a[aria-current='page'] { background: var(--qg-teal, #00708a); color: var(--qg-on-teal, #fff); } .ds-seg a:focus-visible { outline: 3px solid var(--qg-focus, #04222b); outline-offset: 2px; }"
     },
     {
       "name": "Status Badges",
       "kind": "chip",
       "refersTo": "badge",
-      "description": "One lower-case word naming a status; one hue in fill, ring and text.",
-      "html": "<span class=\"ds-badge ds-badge-pending\">pending</span> <span class=\"ds-badge ds-badge-running\">running</span> <span class=\"ds-badge ds-badge-completed\">completed</span> <span class=\"ds-badge ds-badge-failed\">failed</span> <span class=\"ds-badge ds-badge-delayed\">delayed</span>",
-      "css": ".ds-badge { display: inline-flex; align-items: center; font: 500 0.75rem/1.333 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; padding: 2px 6px; border-radius: 4px; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--ds-ring); background: var(--ds-fill); color: var(--ds-text); } .ds-badge-pending { --ds-fill: oklch(96.8% .007 247.896); --ds-ring: oklch(86.9% .022 252.894); --ds-text: oklch(37.2% .044 257.287); } .ds-badge-running { --ds-fill: oklch(97.7% .013 236.62); --ds-ring: oklch(82.8% .111 230.318); --ds-text: oklch(44.3% .11 240.79); } .ds-badge-completed { --ds-fill: oklch(97.9% .021 166.113); --ds-ring: oklch(84.5% .143 164.978); --ds-text: oklch(43.2% .095 166.913); } .ds-badge-failed { --ds-fill: oklch(97.1% .013 17.38); --ds-ring: oklch(80.8% .114 19.571); --ds-text: oklch(44.4% .177 26.899); } .ds-badge-delayed { --ds-fill: oklch(98.7% .022 95.277); --ds-ring: oklch(87.9% .169 91.605); --ds-text: oklch(47.3% .137 46.201); } @media (prefers-color-scheme: dark) { .ds-badge-pending { --ds-fill: oklch(27.9% .041 260.031); --ds-ring: oklch(44.6% .043 257.281); --ds-text: oklch(92.9% .013 255.508); } .ds-badge-running { --ds-fill: oklch(29.3% .066 243.157); --ds-ring: oklch(50% .134 242.749); --ds-text: oklch(90.1% .058 230.902); } .ds-badge-completed { --ds-fill: oklch(26.2% .051 172.552); --ds-ring: oklch(50.8% .118 165.612); --ds-text: oklch(90.5% .093 164.15); } .ds-badge-failed { --ds-fill: oklch(25.8% .092 26.042); --ds-ring: oklch(50.5% .213 27.518); --ds-text: oklch(88.5% .062 18.334); } .ds-badge-delayed { --ds-fill: oklch(27.9% .077 45.635); --ds-ring: oklch(55.5% .163 48.998); --ds-text: oklch(92.4% .12 95.746); } }"
+      "description": "The five hues a status may take: neutral, yellow, blue, green, berry.",
+      "html": "<span class=\"ds-badge\">pending</span> <span class=\"ds-badge\" data-hue=\"yellow\">retrying</span> <span class=\"ds-badge\" data-hue=\"blue\">running</span> <span class=\"ds-badge\" data-hue=\"green\">completed</span> <span class=\"ds-badge\" data-hue=\"berry\">failed</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; padding: 1px 10px; border-radius: 999px; font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif; font-size: 0.75rem; font-weight: 700; line-height: 1.5; white-space: nowrap; background: var(--qg-line-soft, #e4f3f7); color: var(--qg-ink-2, #3b5059); } .ds-badge[data-hue='yellow'] { background: var(--qg-warn-soft, #fff6b8); color: var(--qg-warn, #5b4e00); } .ds-badge[data-hue='blue'] { background: var(--qg-blue-soft, #d4f1f9); color: var(--qg-teal-deep, #00586d); } .ds-badge[data-hue='green'] { background: var(--qg-ok-soft, #dbf5e5); color: var(--qg-ok, #0b6b3a); } .ds-badge[data-hue='berry'] { background: var(--qg-berry-soft, #fce6ec); color: var(--qg-berry, #b3264f); }"
     },
     {
       "name": "Statistics Tile",
       "kind": "card",
       "refersTo": "tile",
-      "description": "One reading: a label, a value in tabular figures, and an optional note on its age.",
-      "html": "<div class=\"ds-tile\"><p class=\"ds-tile-label\">Max throughput</p><p class=\"ds-tile-value\"><span class=\"ds-tile-queue\">database:default</span> 128 <span class=\"ds-tile-unit\">per 5 min</span></p><p class=\"ds-tile-note\">as of 20 minutes ago</p></div>",
-      "css": ".ds-tile { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; min-width: 0; max-width: 24rem; padding: 12px 16px; border: 1px solid oklch(92.9% .013 255.508); border-radius: 8px; background: #fff; color: oklch(20.8% .042 265.755); } .ds-tile p { margin: 0; } .ds-tile-label, .ds-tile-note { font-size: 0.75rem; line-height: 1.333; color: oklch(55.4% .046 257.417); } .ds-tile-label { font-weight: 500; } .ds-tile-note { margin-top: 2px; } .ds-tile-value { margin-top: 4px; font-size: 1.5rem; line-height: 1.333; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-tile-queue { font: 500 1rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: oklch(44.6% .043 257.281); } .ds-tile-unit { font-size: 0.875rem; font-weight: 400; color: oklch(55.4% .046 257.417); } @media (prefers-color-scheme: dark) { .ds-tile { background: oklch(20.8% .042 265.755); border-color: oklch(27.9% .041 260.031); color: oklch(96.8% .007 247.896); } .ds-tile-label, .ds-tile-note, .ds-tile-unit { color: oklch(70.4% .04 256.788); } .ds-tile-queue { color: oklch(86.9% .022 252.894); } }"
+      "description": "A reading with its label and note; the Longest wait tile turns solid yellow while a job waits.",
+      "html": "<div class=\"ds-tiles\"><div class=\"ds-tile\"><p class=\"ds-tile-label\">Max throughput</p><p class=\"ds-tile-value\">128 <span class=\"ds-tile-unit\">per 5 min</span></p><p class=\"ds-tile-note\"><span class=\"ds-tile-mono\">database:emails</span></p></div><div class=\"ds-tile\" data-hot=\"true\"><p class=\"ds-tile-label\">Longest wait</p><p class=\"ds-tile-value\">3 m 4 s</p><p class=\"ds-tile-note\"><span class=\"ds-tile-mono\">redis:reports</span></p></div></div>",
+      "css": ".ds-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 12px; font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif; } .ds-tile { display: flex; flex-direction: column; min-width: 0; min-height: 112px; padding: 14px 18px 16px; background: var(--qg-panel, #fff); border: 2px solid var(--qg-line, #cde8f0); border-radius: 16px; color: var(--qg-ink, #142229); transition: background-color 200ms ease-out, border-color 200ms ease-out; } .ds-tile p { margin: 0; } .ds-tile-label { font-size: 0.75rem; font-weight: 700; line-height: 1.5; letter-spacing: 0.04em; text-transform: uppercase; color: var(--qg-teal, #00708a); } .ds-tile-value { margin-top: auto !important; padding-top: 2px; font-size: 2rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-tile-unit { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0; color: var(--qg-muted, #56707a); } .ds-tile-note { font-size: 0.75rem; line-height: 1.5; color: var(--qg-muted, #56707a); } .ds-tile-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; } .ds-tile[data-hot='true'] { background: var(--qg-yellow, #fddd00); border-color: var(--qg-yellow, #fddd00); color: var(--qg-yellow-ink, #332c00); } .ds-tile[data-hot='true'] .ds-tile-label, .ds-tile[data-hot='true'] .ds-tile-note, .ds-tile[data-hot='true'] .ds-tile-unit { color: var(--qg-yellow-ink, #332c00); }"
+    },
+    {
+      "name": "Slot Row",
+      "kind": "custom",
+      "refersTo": "slot",
+      "description": "The signature: one square per job a supervisor may run, filling as jobs run; a paused supervisor tints its empty slots yellow.",
+      "html": "<ul class=\"ds-sup\"><li><div><p class=\"ds-sup-name\">default</p><p class=\"ds-sup-meta\">database · auto · max jobs 10</p></div><div><div class=\"ds-slot-groups\"><div class=\"ds-slots\"><span class=\"ds-slot\" data-on=\"true\"></span><span class=\"ds-slot\" data-on=\"true\"></span><span class=\"ds-slot\" data-on=\"true\"></span><span class=\"ds-slot\"></span></div><div class=\"ds-slots\"><span class=\"ds-slot\" data-on=\"true\"></span><span class=\"ds-slot\" data-on=\"true\"></span><span class=\"ds-slot\"></span><span class=\"ds-slot\"></span><span class=\"ds-slot\"></span><span class=\"ds-slot\"></span></div></div><p class=\"ds-sup-meta\">default 3/4 · emails 2/6</p></div></li><li><div><p class=\"ds-sup-name\">imports</p><p class=\"ds-sup-meta\">database · simple · max jobs 4</p></div><div><div class=\"ds-slot-groups\"><div class=\"ds-slots\" data-paused=\"true\"><span class=\"ds-slot\"></span><span class=\"ds-slot\"></span><span class=\"ds-slot\"></span><span class=\"ds-slot\"></span></div></div><p class=\"ds-sup-meta\"><span class=\"ds-sup-paused\">paused</span></p></div></li></ul>",
+      "css": ".ds-sup { margin: 0; padding: 0; list-style: none; max-width: 560px; background: var(--qg-panel, #fff); border: 2px solid var(--qg-line, #cde8f0); border-radius: 16px; color: var(--qg-ink, #142229); font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif; font-size: 0.875rem; line-height: 1.5; } .ds-sup li { display: grid; grid-template-columns: 184px minmax(0, 1fr); align-items: center; gap: 10px 20px; padding: 14px 18px; border-top: 2px solid var(--qg-line-soft, #e4f3f7); } .ds-sup li:first-child { border-top: 0; } .ds-sup p { margin: 0; } .ds-sup-name { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size: 0.9375rem; font-weight: 700; } .ds-sup-meta { margin-top: 6px; font-size: 0.75rem; color: var(--qg-muted, #56707a); font-variant-numeric: tabular-nums; } .ds-sup-name + .ds-sup-meta { margin-top: 0; } .ds-slot-groups { display: flex; flex-wrap: wrap; gap: 8px 12px; } .ds-slots { display: flex; flex-wrap: wrap; gap: 4px; } .ds-slot { width: 24px; height: 24px; box-sizing: border-box; border: 2px solid var(--qg-edge, #5a95a6); border-radius: 7px; transition: background-color 200ms ease-out, border-color 200ms ease-out; } .ds-slot[data-on='true'] { background: var(--qg-fill, #00add8); border-color: var(--qg-fill-edge, #00708a); animation: ds-slot-fill 260ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-slots[data-paused='true'] .ds-slot:not([data-on='true']) { background: var(--qg-warn-soft, #fff6b8); } .ds-sup-paused { display: inline-flex; padding: 1px 10px; border-radius: 999px; font-weight: 700; background: var(--qg-warn-soft, #fff6b8); color: var(--qg-warn, #5b4e00); } @keyframes ds-slot-fill { from { transform: scale(0.55); } } @media (prefers-reduced-motion: reduce) { .ds-slot { animation: none !important; transition-duration: 0.01ms !important; } }"
     },
     {
       "name": "Table",
       "kind": "custom",
-      "refersTo": "table-panel",
-      "description": "The main way anything is listed: an uppercase muted head, divided rows, a monospace link in the first column.",
-      "html": "<div class=\"ds-table-panel\"><table class=\"ds-table\"><thead><tr><th scope=\"col\">Job</th><th scope=\"col\">Queue</th><th scope=\"col\">Waited</th><th scope=\"col\">Attempts</th></tr></thead><tbody><tr><td><a href=\"#\" class=\"ds-table-link\">jobs.SendEmail</a></td><td class=\"ds-mono\">database:default</td><td class=\"ds-num\">1.2 s</td><td class=\"ds-num\">1</td></tr><tr><td><a href=\"#\" class=\"ds-table-link\">jobs.BuildReport</a></td><td class=\"ds-mono\">redis:reports</td><td class=\"ds-num\">3 m 4 s</td><td class=\"ds-num\">2</td></tr></tbody></table></div>",
-      "css": ".ds-table-panel { overflow-x: auto; border: 1px solid oklch(92.9% .013 255.508); border-radius: 8px; background: #fff; color: oklch(20.8% .042 265.755); font: 400 0.875rem/1.429 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; } .ds-table { width: 100%; border-collapse: collapse; text-align: left; } .ds-table th { padding: 8px 12px; font-size: 0.75rem; font-weight: 500; text-transform: uppercase; white-space: nowrap; color: oklch(55.4% .046 257.417); background: oklch(98.4% .003 247.858); border-bottom: 1px solid oklch(92.9% .013 255.508); } .ds-table td { padding: 8px 12px; vertical-align: top; } .ds-table tbody tr + tr td { border-top: 1px solid oklch(96.8% .007 247.896); } .ds-table tbody tr:hover { background: oklch(98.4% .003 247.858); } .ds-mono, .ds-table-link { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; } .ds-num { font-variant-numeric: tabular-nums; white-space: nowrap; } .ds-table-link { color: oklch(48.8% .243 264.376); text-decoration: none; } .ds-table-link:hover { text-decoration: underline; } .ds-table-link:focus-visible { outline: 2px solid oklch(62.3% .214 259.815); outline-offset: 2px; } @media (prefers-color-scheme: dark) { .ds-table-panel { background: oklch(20.8% .042 265.755); border-color: oklch(27.9% .041 260.031); color: oklch(96.8% .007 247.896); } .ds-table th { background: oklch(20.8% .042 265.755); color: oklch(70.4% .04 256.788); border-bottom-color: oklch(27.9% .041 260.031); } .ds-table tbody tr + tr td { border-top-color: oklch(27.9% .041 260.031); } .ds-table tbody tr:hover { background: oklch(27.9% .041 260.031 / .5); } .ds-table-link { color: oklch(70.7% .165 254.624); } }"
+      "refersTo": "panel",
+      "description": "A panel of rows: uppercase teal heads, mono values from code, tabular numbers, a link in the first cell, and a yellow pill on the longest wait.",
+      "html": "<div class=\"ds-table-wrap\"><table class=\"ds-table\"><thead><tr><th scope=\"col\">Queue</th><th scope=\"col\">Pending</th><th scope=\"col\">Running</th><th scope=\"col\">Wait</th></tr></thead><tbody><tr><td><a href=\"#\" class=\"ds-link\">database:emails</a></td><td class=\"ds-num\">26</td><td class=\"ds-num\">6</td><td class=\"ds-num\"><strong>11.0 s</strong></td></tr><tr><td><a href=\"#\" class=\"ds-link\">redis:reports</a></td><td class=\"ds-num\">4</td><td class=\"ds-num\">1</td><td class=\"ds-num\"><strong class=\"ds-hot\">3 m 4 s</strong></td></tr></tbody></table></div>",
+      "css": ".ds-table-wrap { max-width: 560px; overflow-x: auto; background: var(--qg-panel, #fff); border: 2px solid var(--qg-line, #cde8f0); border-radius: 16px; color: var(--qg-ink, #142229); font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif; font-size: 0.875rem; line-height: 1.5; } .ds-table { width: 100%; text-align: left; border-collapse: collapse; } .ds-table th { padding: 12px 18px 8px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; color: var(--qg-teal, #00708a); } .ds-table td { padding: 10px 18px; vertical-align: top; border-top: 2px solid var(--qg-line-soft, #e4f3f7); } .ds-table tbody tr:hover { background: var(--qg-sunk, #eaf6fa); } .ds-num { font-variant-numeric: tabular-nums; } .ds-num strong { font-weight: 600; white-space: nowrap; } .ds-link { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size: 0.8125rem; font-weight: 600; color: var(--qg-teal, #00708a); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 0.2em; transition: text-decoration-color 150ms ease-out; } .ds-link:hover { text-decoration-color: currentColor; } .ds-link:focus-visible { outline: 3px solid var(--qg-focus, #04222b); outline-offset: 2px; } .ds-hot { display: inline-block; margin: -2px -8px; padding: 2px 8px; border-radius: 999px; background: var(--qg-yellow, #fddd00); color: var(--qg-yellow-ink, #332c00); }"
     },
     {
-      "name": "Main Navigation",
-      "kind": "nav",
-      "refersTo": "nav-link",
-      "description": "The header: the monospace wordmark and a row of links, the current one inverted.",
-      "html": "<div class=\"ds-header\"><span class=\"ds-wordmark\">queue-go</span><nav aria-label=\"Main\" class=\"ds-nav\"><a href=\"#\" class=\"ds-nav-link\" aria-current=\"page\">Dashboard</a><a href=\"#\" class=\"ds-nav-link\">Metrics</a><a href=\"#\" class=\"ds-nav-link\">Pending</a><a href=\"#\" class=\"ds-nav-link\">Failed</a></nav></div>",
-      "css": ".ds-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 32px; padding: 12px 16px; background: #fff; border-bottom: 1px solid oklch(92.9% .013 255.508); color: oklch(20.8% .042 265.755); } .ds-wordmark { font: 700 1rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: -0.025em; } .ds-nav { display: flex; flex-wrap: wrap; gap: 4px; } .ds-nav-link { display: block; padding: 6px 12px; border-radius: 4px; font: 500 0.875rem/1.429 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: oklch(44.6% .043 257.281); text-decoration: none; } .ds-nav-link:hover { background: oklch(96.8% .007 247.896); color: oklch(20.8% .042 265.755); } .ds-nav-link:focus-visible { outline: 2px solid oklch(62.3% .214 259.815); outline-offset: 2px; } .ds-nav-link[aria-current=page] { background: oklch(20.8% .042 265.755); color: #fff; } @media (prefers-color-scheme: dark) { .ds-header { background: oklch(20.8% .042 265.755); border-bottom-color: oklch(27.9% .041 260.031); color: oklch(96.8% .007 247.896); } .ds-nav-link { color: oklch(86.9% .022 252.894); } .ds-nav-link:hover { background: oklch(27.9% .041 260.031); color: #fff; } .ds-nav-link[aria-current=page] { background: oklch(96.8% .007 247.896); color: oklch(20.8% .042 265.755); } }"
-    },
-    {
-      "name": "Tag Filter",
-      "kind": "input",
-      "refersTo": "text-input",
-      "description": "The only input: a monospace text box with its label and a plain Filter button.",
-      "html": "<form class=\"ds-filter\" onsubmit=\"return false\"><label for=\"ds-tag\" class=\"ds-filter-label\">Tag</label><input id=\"ds-tag\" type=\"text\" class=\"ds-input\" value=\"user:5\"><button type=\"submit\" class=\"ds-filter-btn\">Filter</button></form>",
-      "css": ".ds-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 0.875rem/1.429 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: oklch(20.8% .042 265.755); } .ds-filter-label { font-weight: 500; } .ds-input { padding: 4px 8px; border: 1px solid oklch(86.9% .022 252.894); border-radius: 4px; background: #fff; color: inherit; font: 0.875rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; } .ds-input:focus-visible, .ds-filter-btn:focus-visible { outline: 2px solid oklch(62.3% .214 259.815); outline-offset: 2px; } .ds-filter-btn { padding: 4px 8px; border: 1px solid oklch(86.9% .022 252.894); border-radius: 4px; background: #fff; color: oklch(37.2% .044 257.287); font: 500 0.75rem/1.333 inherit; font-family: inherit; cursor: pointer; } .ds-filter-btn:hover { background: oklch(98.4% .003 247.858); } @media (prefers-color-scheme: dark) { .ds-filter { color: oklch(96.8% .007 247.896); } .ds-input, .ds-filter-btn { background: oklch(27.9% .041 260.031); border-color: oklch(37.2% .044 257.287); } .ds-filter-btn { color: oklch(92.9% .013 255.508); } .ds-filter-btn:hover { background: oklch(37.2% .044 257.287); } }"
-    },
-    {
-      "name": "Notices",
+      "name": "Notices and Empty State",
       "kind": "custom",
-      "refersTo": "notice",
-      "description": "The result of an action or the state of the data, in one status hue.",
-      "html": "<div role=\"alert\" class=\"ds-notice ds-notice-error\">The job could not be retried.</div><div role=\"status\" class=\"ds-notice ds-notice-ok\"><span>Retried 3 jobs.</span><button type=\"button\" class=\"ds-notice-dismiss\">Dismiss</button></div>",
-      "css": ".ds-notice { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; padding: 8px 16px; border: 1px solid; border-radius: 8px; font: 0.875rem/1.429 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; } .ds-notice-error { border-color: oklch(80.8% .114 19.571); background: oklch(97.1% .013 17.38); color: oklch(44.4% .177 26.899); } .ds-notice-ok { border-color: oklch(84.5% .143 164.978); background: oklch(97.9% .021 166.113); color: oklch(43.2% .095 166.913); } .ds-notice-dismiss { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; } .ds-notice-dismiss:focus-visible { outline: 2px solid oklch(62.3% .214 259.815); outline-offset: 2px; } @media (prefers-color-scheme: dark) { .ds-notice-error { border-color: oklch(44.4% .177 26.899); background: oklch(25.8% .092 26.042); color: oklch(88.5% .062 18.334); } .ds-notice-ok { border-color: oklch(43.2% .095 166.913); background: oklch(26.2% .051 172.552); color: oklch(90.5% .093 164.15); } }"
-    },
-    {
-      "name": "Empty State and Progress Bar",
-      "kind": "custom",
-      "description": "A dashed placeholder with one sentence, and the batch progress track with its percentage.",
-      "html": "<div class=\"ds-empty\">No queues in use</div><div class=\"ds-progress\"><div class=\"ds-progress-track\" role=\"progressbar\" aria-label=\"Progress\" aria-valuenow=\"62\" aria-valuemin=\"0\" aria-valuemax=\"100\"><div class=\"ds-progress-fill\" style=\"width:62%\"></div></div><span class=\"ds-progress-value\">62%</span></div>",
-      "css": ".ds-empty { padding: 32px 16px; border: 1px dashed oklch(86.9% .022 252.894); border-radius: 8px; text-align: center; font: 0.875rem/1.429 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: oklch(55.4% .046 257.417); } .ds-progress { display: flex; align-items: center; gap: 8px; margin-top: 12px; font: 0.875rem/1.429 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: oklch(20.8% .042 265.755); } .ds-progress-track { width: 128px; height: 8px; overflow: hidden; border-radius: 4px; background: oklch(92.9% .013 255.508); } .ds-progress-fill { height: 100%; background: oklch(54.6% .245 262.881); } .ds-progress-value { font-variant-numeric: tabular-nums; } @media (prefers-color-scheme: dark) { .ds-empty { border-color: oklch(37.2% .044 257.287); color: oklch(70.4% .04 256.788); } .ds-progress { color: oklch(96.8% .007 247.896); } .ds-progress-track { background: oklch(37.2% .044 257.287); } .ds-progress-fill { background: oklch(62.3% .214 259.815); } }"
+      "refersTo": "notice-error",
+      "description": "Feedback boxes tinted by tone (error, success, warning) and the dashed empty state.",
+      "html": "<div class=\"ds-notices\"><div class=\"ds-notice\" data-tone=\"error\" role=\"alert\">pq: deadlock detected</div><div class=\"ds-notice\" data-tone=\"ok\" role=\"status\"><span>Retried 3 failed jobs.</span><button type=\"button\" class=\"ds-text-btn\">Dismiss</button></div><p class=\"ds-notice\" data-tone=\"warn\">Failed jobs are not stored by the application.</p><div class=\"ds-empty\">No failed jobs</div></div>",
+      "css": ".ds-notices { display: grid; gap: 12px; max-width: 560px; font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif; font-size: 0.875rem; line-height: 1.5; } .ds-notice { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0; padding: 10px 18px; border: 2px solid var(--qg-line, #cde8f0); border-radius: 12px; background: var(--qg-panel, #fff); } .ds-notice[data-tone='error'] { border-color: var(--qg-berry-line, #f0aec1); background: var(--qg-berry-soft, #fce6ec); color: var(--qg-berry, #b3264f); } .ds-notice[data-tone='ok'] { border-color: var(--qg-ok-line, #9fddb9); background: var(--qg-ok-soft, #dbf5e5); color: var(--qg-ok, #0b6b3a); } .ds-notice[data-tone='warn'] { border-color: var(--qg-warn-line, #e6cc3a); background: var(--qg-warn-soft, #fff6b8); color: var(--qg-warn, #5b4e00); } .ds-text-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; } .ds-text-btn:focus-visible { outline: 3px solid var(--qg-focus, #04222b); outline-offset: 2px; } .ds-empty { padding: 32px 20px; border: 2px dashed var(--qg-slot-edge, #a9d6e2); border-radius: 16px; text-align: center; color: var(--qg-muted, #56707a); }"
     }
   ],
   "narrative": {
-    "northStar": "The Instrument Panel",
-    "overview": "The dashboard is a set of readings for a running system. Figures come first, and each one carries a label that says exactly what it measures and over what period. A reading that has no value shows a muted dash; a reading that is old says when it was taken. Nothing on the panel is there to impress: every mark is a reading, a name, a status or a control.\n\nThe panel is mounted inside someone else's application, so it brings almost nothing of its own. It uses the fonts already on the machine, follows the system's light or dark setting, and its only wordmark is the name `queue-go` set in monospace. Two looks are rejected outright: SaaS marketing gloss (gradients, glass, glow, hero numbers, decorative illustration) and heavy branding (logos, brand colours, custom fonts or mascots that compete with the host application).",
+    "northStar": "Gopher blue",
+    "overview": "queue-go looks like it belongs to Go. A solid band of gopher blue runs across the top of every screen and carries the wordmark, the screens as tabs and the workers' status. The current tab takes the colour of the page below it, so the band and the page read as one object: a folder with its tab open. Under the band the page is a pale blue-white ground holding white panels edged in a 2px pale blue line. Shapes are friendly and round: pills for anything pressed or tagged, 16px corners for anything that holds content.\n\nType does the rest of the work. Work Sans, embedded with the dashboard, sets headings and figures at weight 800, and the system monospace sets every value that comes from the developer's code: job names, queues, connections, IDs, errors and data. Colour is spent on state, not decoration: blue and teal for the band, links, actions and work in progress; yellow for what is waiting or paused; berry for what failed. Light and dark both follow the system setting, and dark is the same world at night: a deep teal-ink ground with the band in deep teal.\n\nThe look was the owner's pick. It refuses the category default of grey cards with one accent, and it refuses SaaS marketing gloss: gradients, glass, glow, hero numbers and decorative illustration. Nothing is fetched from outside; the one font ships inside the package.",
     "keyCharacteristics": [
-      "Flat, bordered panels on a quiet slate ground; no shadows anywhere.",
-      "System fonts only: sans for prose and labels, monospace for anything that comes from code.",
-      "Tabular figures for every number that can change or be compared.",
-      "One blue for whatever can be followed or acted on; every other hue is a status.",
-      "Dense rows (8px by 12px cells) in small type (14px), with nothing animated.",
-      "Light and dark are equals, each defined value by value."
+      "A solid gopher-blue band with the wordmark, tabs joined to the page, and the workers' status as a pill.",
+      "White panels on a pale blue ground, separated by 2px lines and tone. No shadows.",
+      "Work Sans at weight 800 for headings and figures; system monospace for values from code.",
+      "Pills for buttons, inputs and badges; 16px corners for panels.",
+      "Yellow means waiting or paused, berry means failed, blue means running.",
+      "Worker capacity drawn as a row of slots that fill as jobs run."
     ],
     "rules": [
-      { "name": "The Signal Rule", "body": "Blue means \"you can follow this or act on it\". Every other hue means a status. No colour is used for decoration.", "section": "colors" },
-      { "name": "The Two Schemes Rule", "body": "Every colour is specified twice, once for light and once for dark, and neither is derived from the other by a filter or an opacity.", "section": "colors" },
-      { "name": "The Code Is Mono Rule", "body": "If a value could be pasted into code, a command or a configuration, it is set in monospace. Prose about it is not.", "section": "typography" },
-      { "name": "The Tabular Rule", "body": "Counts, durations, percentages and attempt numbers use tabular figures, so a column of them lines up and a polling refresh does not make them jump.", "section": "typography" },
-      { "name": "The Flat Panel Rule", "body": "A surface is distinguished by its fill and its 1px border. If something seems to need a shadow, it needs a border or a stronger tone instead.", "section": "elevation" }
+      {
+        "name": "The Yellow Waits Rule",
+        "body": "In the data, yellow means one thing: something is waiting or paused. The longest wait, a paused supervisor, a delayed or retrying job. Outside the data, yellow appears in exactly three places: the hyphen of the wordmark, text selection, and the focus ring in dark.",
+        "section": "colors"
+      },
+      {
+        "name": "The Five Hues Rule",
+        "body": "A status badge is neutral, yellow, blue, green or berry, and nothing else. Yellow for delayed, retrying and paused; blue for running; green for completed, succeeded and finished; berry for failed and missing models; neutral for the rest. A new status takes one of the five.",
+        "section": "colors"
+      },
+      {
+        "name": "The Heavy Or Mono Rule",
+        "body": "A heading or a figure is Work Sans at 800. A value that came from code is system monospace. Numbers that are compared down a column use tabular numerals.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Shadow Rule",
+        "body": "A surface is separated by its 2px line and its tone. Hover changes a fill to `sunk` or a border to a deeper teal; nothing lifts.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Slot Rule",
+        "body": "Capacity is drawn, not only stated: one square per job, filled while a job runs. The squares are hidden from screen readers and the counts beside them carry the same facts in text.",
+        "section": "components"
+      }
     ],
     "dos": [
-      "Do label every figure with what it measures and its period (\"Jobs past hour\", \"per 5 min\"), and say when a reading is old (\"as of 12 minutes ago\").",
-      "Do set anything that comes from code (names, IDs, queues, tags, errors, data) in the system monospace stack.",
-      "Do use tabular figures for every count, duration and percentage.",
-      "Do keep to the two radii: 8px for containers, 4px for controls and marks.",
-      "Do specify both schemes for every new colour, and check contrast against WCAG 2.2 AA in each.",
-      "Do separate surfaces with a fill and a 1px rule.",
-      "Do confirm destructive actions in place, in the row or title bar where they were started.",
-      "Do keep the 2px Focus Blue outline, offset 2px, on every focusable element.",
-      "Do give a status a word as well as a hue, so colour is never the only signal."
+      "Do keep the band a solid `gopher-blue` block in light and `gopher-blue-dark` in dark, with the current tab filled in `ground`.",
+      "Do set headings and figures in Work Sans at weight 800, and values from code in the system monospace.",
+      "Do separate surfaces with a 2px line and a change of tone between `ground`, `panel` and `sunk`.",
+      "Do use pills (999px) for buttons, inputs, segments and badges, and 16px corners for panels.",
+      "Do keep yellow for what is waiting or paused, berry for failures, and blue and teal for the band, links, actions, running work and fills.",
+      "Do give every new token a light value on `:root` and a dark value under `prefers-color-scheme: dark`, and check both against WCAG 2.2 AA.",
+      "Do pair every colour signal with text or shape: a badge has its word, the status dot is filled or hollow, the slots have their counts.",
+      "Do embed anything the dashboard needs. The font is one woff2 file inside the package."
     ],
     "donts": [
-      "Don't use blue for anything that cannot be followed or acted on, or any other hue for anything that is not a status.",
-      "Don't add shadows, gradients, glass, glow or blur.",
-      "Don't add a logo, a brand colour, a web font or an illustration; the wordmark is `queue-go` in monospace and that is all.",
-      "Don't fetch fonts, icons or any other asset from outside the embedded build.",
-      "Don't enlarge a figure into a hero number; the largest type is the 1.5rem tile value.",
-      "Don't present an estimate as a measurement, or draw a line across a period that was not recorded.",
-      "Don't add motion for its own sake. Nothing in the system animates today, and a list that refreshes every three seconds must not move under the reader.",
-      "Don't open a modal, popover or dropdown where an in-place control will do.",
-      "Don't replace a word with an icon."
+      "Don't add shadows, to anything, in either scheme.",
+      "Don't use gradients, glass, glow, hero numbers or decorative illustration.",
+      "Don't fall back to grey cards with one accent: the ground, lines and muted ink all carry the blue hue.",
+      "Don't add a sixth badge hue, or use yellow in the data for anything that is not waiting or paused.",
+      "Don't fetch a font, an icon set or any other file from outside the package.",
+      "Don't use a 1px hairline where the system uses 2px.",
+      "Don't set an uppercase label above a heading; the label style names a figure or a table column only.",
+      "Don't add a theme switch; the scheme follows the system."
     ]
   }
 }

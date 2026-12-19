@@ -116,20 +116,20 @@ export function Chart({ title, points, format }: { title: string; points: { time
 	const last = points[points.length - 1];
 
 	return (
-		<figure className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+		<figure className="qg-panel px-[1.125rem] py-4">
 			<div className="mb-2 flex min-h-5 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-				<figcaption className="text-sm font-semibold">{title}</figcaption>
-				<p aria-hidden="true" className="min-h-5 text-sm text-slate-600 tabular-nums dark:text-slate-300">
+				<figcaption className="text-base font-extrabold">{title}</figcaption>
+				<p aria-hidden="true" className="qg-num min-h-5 font-semibold">
 					{activePoint && activePoint.value !== null && (
 						<>
-							<span className="text-slate-500 dark:text-slate-400">{when(activePoint.time)}</span> {format(activePoint.value)}
+							<span className="qg-muted font-normal">{when(activePoint.time)}</span> {format(activePoint.value)}
 						</>
 					)}
 				</p>
 			</div>
 			<div ref={box} className="relative">
 				<svg width={width} height={plotHeight + axisHeight} className="block max-w-full overflow-visible text-xs" role="group" aria-label={title}>
-					<g aria-hidden="true" className="fill-slate-500 dark:fill-slate-400">
+					<g aria-hidden="true" className="qg-chart-axis">
 						<text x={gutter - 8} y={geo.top} textAnchor="end" dominantBaseline="middle">
 							{format(geo.max)}
 						</text>
@@ -153,12 +153,12 @@ export function Chart({ title, points, format }: { title: string; points: { time
 						)}
 					</g>
 					<g transform={`translate(${gutter} 0)`}>
-						<g aria-hidden="true" className="stroke-slate-200 dark:stroke-slate-700" strokeWidth={1}>
-							<line x1={0} x2={plotWidth} y1={geo.top} y2={geo.top} strokeDasharray="3 3" />
+						<g aria-hidden="true" className="qg-chart-rule" strokeWidth={2}>
+							<line x1={0} x2={plotWidth} y1={geo.top} y2={geo.top} strokeDasharray="2 6" strokeLinecap="round" />
 							<line x1={0} x2={plotWidth} y1={geo.baseline} y2={geo.baseline} />
 						</g>
 						{geo.lines.map((d, i) => (
-							<path key={i} d={d} fill="none" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" aria-hidden="true" className="stroke-blue-600 dark:stroke-blue-400" />
+							<path key={i} d={d} fill="none" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" aria-hidden="true" className="qg-chart-line" />
 						))}
 						{geo.dots.map((dot, i) => {
 							const point = points[i];
@@ -169,12 +169,12 @@ export function Chart({ title, points, format }: { title: string; points: { time
 							return (
 								<g key={i}>
 									<circle cx={dot.x} cy={dot.y} r={10} fill="transparent" aria-hidden="true" onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)} />
-									{focused === i && <circle cx={dot.x} cy={dot.y} r={7} fill="none" strokeWidth={2} className="stroke-blue-500" aria-hidden="true" />}
+									{focused === i && <circle cx={dot.x} cy={dot.y} r={8} fill="none" strokeWidth={3} className="qg-chart-ring" aria-hidden="true" />}
 									<circle
 										data-index={i}
 										cx={dot.x}
 										cy={dot.y}
-										r={hovered === i || focused === i ? 4 : 2.5}
+										r={hovered === i || focused === i ? 5 : 3.5}
 										tabIndex={i === tabStop ? 0 : -1}
 										role="img"
 										aria-label={`${when(point.time)}: ${format(point.value)}`}
@@ -186,8 +186,8 @@ export function Chart({ title, points, format }: { title: string; points: { time
 										onMouseEnter={() => setHovered(i)}
 										onMouseLeave={() => setHovered(null)}
 										onKeyDown={(event) => onKeyDown(event, i)}
-										className="fill-blue-600 stroke-white outline-none dark:fill-blue-400 dark:stroke-slate-900"
-										strokeWidth={1}
+										className="qg-chart-dot"
+										strokeWidth={1.5}
 									/>
 								</g>
 							);
@@ -195,7 +195,7 @@ export function Chart({ title, points, format }: { title: string; points: { time
 					</g>
 				</svg>
 				{filled.length === 0 && (
-					<p className="absolute inset-x-0 top-0 flex items-center justify-center text-sm text-slate-500 dark:text-slate-400" style={{ height: plotHeight, paddingLeft: gutter }}>
+					<p className="qg-muted absolute inset-x-0 top-0 flex items-center justify-center" style={{ height: plotHeight, paddingLeft: gutter }}>
 						No data in this period.
 					</p>
 				)}

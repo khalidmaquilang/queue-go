@@ -53,7 +53,7 @@ go work edit -replace github.com/khalidmaquilang/queue-go@v0.0.0=./path/to/queue
 
 The dashboard is a single page with five screens:
 
-- **Dashboard**: the statistics tiles and a Status tile, each queue with its pending, delayed and running counts and its wait, the supervisors that are running (see [Running the workers](#running-the-workers)), and the failed jobs below.
+- **Dashboard**: the statistics tiles, each queue with its pending, delayed and running counts and its wait, the supervisors that are running (see [Running the workers](#running-the-workers)), and the failed jobs below.
 - **Metrics**: throughput and runtime per job and per queue, with a graph of each. See [Statistics](#statistics).
 - **Pending**: jobs that are waiting, delayed or running, with how long they have waited or run.
 - **Completed**: finished jobs, newest first, with their last attempt's outcome and runtime, and their attempts.
@@ -260,7 +260,7 @@ These commands work from any machine that shares your database, and reach every 
 
 `queue-go:status` exits with 0 when running or paused and 1 when inactive, so a health check can use it. `queue-go:pause` with a name that is neither configured nor running fails with an error that lists the known supervisors. `queue-go:continue` takes any name, so the pause of a supervisor you have since removed can still be lifted. `queue-go:continue` with no name lifts only the pause of everything: a supervisor paused by name stays paused until continued by name. A pause outlives restarts until it is continued. A process terminates only for a `queue-go:terminate` made after it started, so a process you start afterwards keeps running.
 
-The signals live in the `queue_go_signals` table, and each process reports every supervisor it runs in `queue_go_supervisors` every two seconds. The status is read from the rows beaten in the last 15 seconds: **inactive** when there are none, **paused** when every one is paused, otherwise **running**. A stopping process stays listed, with no slots, until its running jobs finish; then it deletes its own rows, and `queue-go:prune` deletes rows left by a crash. The Status tile on the Dashboard screen shows the same, and a Supervisors section lists each process with its supervisors: connection, balance mode, each queue's running jobs over its slots (just the running jobs for `BalanceOff`, which does not split slots between queues), and `MaxJobs`. It has Pause and Continue buttons for each supervisor, which act on that name on every machine, and Pause all (or Continue all) and Terminate buttons; terminating asks for confirmation. While everything is paused the per-supervisor buttons are disabled, because continuing one name does not lift the pause of everything. With nothing running, the section says that `queue-go` is not running and names the command. The buttons use the dashboard's access check.
+The signals live in the `queue_go_signals` table, and each process reports every supervisor it runs in `queue_go_supervisors` every two seconds. The status is read from the rows beaten in the last 15 seconds: **inactive** when there are none, **paused** when every one is paused, otherwise **running**. A stopping process stays listed, with no slots, until its running jobs finish; then it deletes its own rows, and `queue-go:prune` deletes rows left by a crash. The status in the dashboard's header, shown on every screen, is the same, and a Supervisors section on the Dashboard screen lists each process with its supervisors: connection, balance mode, a row of squares for its slots that fill as jobs run, each queue's running jobs over its slots (just the running jobs for `BalanceOff`, which does not split slots between queues), and `MaxJobs`. It has Pause and Continue buttons for each supervisor, which act on that name on every machine, and Pause all (or Continue all) and Terminate buttons; terminating asks for confirmation. While everything is paused the per-supervisor buttons are disabled, because continuing one name does not lift the pause of everything. With nothing running, the section says that `queue-go` is not running and names the command. The buttons use the dashboard's access check.
 
 #### In production
 
@@ -396,7 +396,7 @@ The wrapped driver keeps exactly the optional interfaces of the driver inside it
 
 ### Rebuilding the dashboard
 
-The dashboard's built files in `dist/` are embedded in the Go package, so applications need no frontend build. Its source lives in `frontend/` (React, TypeScript and Tailwind CSS). After changing it, rebuild `dist/` and commit the result:
+The dashboard's built files in `dist/` are embedded in the Go package, so applications need no frontend build. Its source lives in `frontend/` (React, TypeScript and Tailwind CSS, with one font file, Work Sans, that is built into `dist/` too; nothing is loaded from another server). After changing it, rebuild `dist/` and commit the result:
 
 ```shell
 cd frontend

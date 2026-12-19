@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { deleteFailed, getFailed, retryAllFailed, retryFailed } from '../api';
-import { Button, cell, Empty, ErrorNotice, Loading, Pager, Section, shortName, Table, TagFilter, Time } from '../components';
+import { Button, Empty, ErrorNotice, Loading, Notice, Pager, Section, shortName, Table, TagFilter, Time } from '../components';
 import { usePolling } from '../usePolling';
 
 type Confirming = { kind: 'delete'; id: string } | { kind: 'retry-all' } | null;
@@ -56,8 +56,8 @@ export function Failed({ tag }: { tag: string }) {
 	const canRetryAll = !tag && data?.retryable && data.retryable_total > 0;
 	const actions = canRetryAll ? (
 		confirming?.kind === 'retry-all' ? (
-			<div className="flex items-center gap-2 text-sm">
-				<span>{data.retryable_total === 1 ? 'Retry the 1 failed job?' : `Retry all ${data.retryable_total} failed jobs?`}</span>
+			<div className="flex flex-wrap items-center gap-2">
+				<span className="font-semibold">{data.retryable_total === 1 ? 'Retry the 1 failed job?' : `Retry all ${data.retryable_total} failed jobs?`}</span>
 				<Button kind="primary" onClick={retryAll}>
 					Retry all
 				</Button>
@@ -75,22 +75,12 @@ export function Failed({ tag }: { tag: string }) {
 			<TagFilter path="/failed" tag={tag} />
 			{error && <ErrorNotice error={error} />}
 			{notice && (
-				<div
-					role="status"
-					className={`mb-3 flex items-start justify-between gap-4 rounded-lg border px-4 py-2 text-sm ${
-						notice.ok
-							? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-							: 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200'
-					}`}
-				>
-					<span>{notice.text}</span>
-					<button type="button" onClick={() => setNotice(null)} className="underline">
-						Dismiss
-					</button>
-				</div>
+				<Notice ok={notice.ok} onDismiss={() => setNotice(null)}>
+					{notice.text}
+				</Notice>
 			)}
 			{data && !data.retryable && data.reason && (
-				<p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+				<p className="qg-notice mb-3" data-tone="warn">
 					{data.reason}
 				</p>
 			)}
@@ -98,33 +88,35 @@ export function Failed({ tag }: { tag: string }) {
 			{data && data.data.length === 0 && page === 1 && <Empty>{tag ? 'No jobs with this tag.' : 'No failed jobs'}</Empty>}
 			{data && (data.data.length > 0 || page > 1) && (
 				<>
-					<Table head={data.retryable ? ['Job', 'Queue', 'Failed', 'Attempts', 'Error', 'Actions'] : ['Job', 'Queue', 'Failed', 'Attempts', 'Error']}>
+					<Table stack head={data.retryable ? ['Job', 'Queue', 'Failed', 'Attempts', 'Error', 'Actions'] : ['Job', 'Queue', 'Failed', 'Attempts', 'Error']}>
 						{data.data.map((job) => (
-							<tr key={job.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-								<td className={cell}>
-									<a href={`#/jobs/${encodeURIComponent(job.id)}`} title={job.name} className="font-mono text-blue-700 hover:underline dark:text-blue-400">
+							<tr key={job.id} className="qg-row-link">
+								<td data-wide>
+									<a href={`#/jobs/${encodeURIComponent(job.id)}`} title={job.name} className="qg-link qg-mono">
 										{shortName(job.name)}
 									</a>
 								</td>
-								<td className={`${cell} font-mono whitespace-nowrap`}>
+								<td className="qg-mono whitespace-nowrap">
 									{job.connection}:{job.queue}
 								</td>
-								<td className={cell}>
+								<td data-label="Failed">
 									<Time value={job.failed_at} />
 								</td>
-								<td className={`${cell} tabular-nums`}>{job.attempts}</td>
-								<td className={`${cell} max-w-xl min-w-60 font-mono text-xs text-red-700 dark:text-red-300`} title={job.error}>
+								<td className="qg-num" data-label="Attempts">
+									{job.attempts}
+								</td>
+								<td className="qg-error-text max-w-xl sm:min-w-60" data-wide title={job.error}>
 									<div className="line-clamp-2 break-words">{firstLine(job.error)}</div>
 								</td>
 								{data.retryable && (
-									<td className={`${cell} whitespace-nowrap`}>
+									<td className="whitespace-nowrap" data-wide>
 										{!job.retryable ? (
-											<span className="text-xs whitespace-normal text-slate-500 dark:text-slate-400">
+											<span className="qg-muted text-xs whitespace-normal">
 												Not stored by the application, so it cannot be retried here.
 											</span>
 										) : confirming?.kind === 'delete' && confirming.id === job.id ? (
 											<div className="flex items-center gap-2">
-												<span className="text-xs">Delete?</span>
+												<span className="font-semibold">Delete?</span>
 												<Button kind="danger" onClick={() => remove(job.id)}>
 													Delete
 												</Button>

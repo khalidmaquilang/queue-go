@@ -129,7 +129,7 @@ projects 1 and 2 (balancing reads queue load). Design:
   supervisor), `queue-go:terminate` and `queue-go:status`, through the
   new `queue_go_signals` and `queue_go_supervisors` tables; each process
   beats every two seconds.
-- A Status tile and a Supervisors section on the dashboard with the same
+- The status in the header and a Supervisors section on the dashboard with the same
   controls, and the `/api/supervisors` endpoints.
 - The two open questions were answered: machines do not coordinate, each
   process balances its own slots from the shared queue sizes; and Laravel

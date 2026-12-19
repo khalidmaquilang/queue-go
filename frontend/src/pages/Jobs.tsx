@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { getJobs, type ListedJob } from '../api';
-import { Badge, cell, duration, Empty, ErrorNotice, Loading, Pager, Section, shortName, Table, TagFilter, Time } from '../components';
+import { Badge, duration, Empty, ErrorNotice, Loading, Pager, Section, shortName, Table, TagFilter, Time } from '../components';
 import { usePolling } from '../usePolling';
 
 function waitedOrRan(job: ListedJob, batch: boolean): string {
@@ -24,24 +24,24 @@ export function JobsTable({ jobs, completed, batch = false }: { jobs: ListedJob[
 			}
 		>
 			{jobs.map((job) => (
-				<tr key={job.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-					<td className={cell}>
-						<a href={`#/jobs/${encodeURIComponent(job.id)}`} title={job.name} className="font-mono text-blue-700 hover:underline dark:text-blue-400">
+				<tr key={job.id} className="qg-row-link">
+					<td>
+						<a href={`#/jobs/${encodeURIComponent(job.id)}`} title={job.name} className="qg-link qg-mono">
 							{shortName(job.name)}
 						</a>
 					</td>
-					<td className={`${cell} font-mono whitespace-nowrap`}>
+					<td className="qg-mono whitespace-nowrap">
 						{job.connection}:{job.queue}
 					</td>
-					<td className={cell}>
+					<td>
 						<Badge value={job.status} />
 					</td>
-					{completed && <td className={cell}>{job.outcome ? <Badge value={job.outcome} /> : <Time value={null} />}</td>}
-					<td className={cell}>
+					{completed && <td>{job.outcome ? <Badge value={job.outcome} /> : <Time value={null} />}</td>}
+					<td>
 						<Time value={job.dispatched_at} />
 					</td>
-					<td className={`${cell} whitespace-nowrap tabular-nums`}>{waitedOrRan(job, batch)}</td>
-					<td className={`${cell} tabular-nums`}>{job.attempts}</td>
+					<td className="qg-num whitespace-nowrap">{waitedOrRan(job, batch)}</td>
+					<td className="qg-num">{job.attempts}</td>
 				</tr>
 			))}
 		</Table>
