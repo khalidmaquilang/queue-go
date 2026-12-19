@@ -1,8 +1,10 @@
 package queuego
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -272,5 +274,45 @@ func TestAReserveErrorIsReturnedWhenStoppingOnEmpty(t *testing.T) {
 
 	if err := m.run(ctx, true); err == nil {
 		t.Fatal("run returned nil without the jobs table")
+	}
+}
+
+func TestAutoNeverExceedsMaxJobsAcrossARebalance(t *testing.T) {
+	client := newMasterClient(t, Supervisor{Name: "default", Queues: []string{"high", "default"}, Balance: BalanceAuto, MaxJobs: 2})
+	m := startMaster(t, client.Context())
+	s := m.supervisors[0]
+	high, low := s.lanes[0], s.lanes[1]
+	// high still runs the two jobs of its old share as default gains a new one.
+	high.slots, high.taken = 2, 2
+	low.slots = 2
+
+	if m.take(s, low) {
+		t.Fatal("the default lane took a slot while high runs MaxJobs")
+	}
+}
+
+func TestAFailedSizeSplitsEvenly(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	client := newMasterClient(t, Supervisor{Name: "default", Queues: []string{"high", "default"}, Balance: BalanceAuto, MaxJobs: 10})
+	ctx := client.Context()
+	pushOn(t, ctx, "high", Succeeds{}, 9)
+	pushOn(t, ctx, "default", Succeeds{}, 1)
+	m := startMaster(t, ctx)
+	m.rebalance(ctx)
+	if err := schema.DropIfExists(ctx, "jobs"); err != nil {
+		t.Fatal(err)
+	}
+
+	m.rebalance(ctx)
+
+	if high, low := m.supervisors[0].lanes[0].slots, m.supervisors[0].lanes[1].slots; high != 5 || low != 5 {
+		t.Fatalf("the slots are high %d and default %d after a failed size, want 5 and 5", high, low)
+	}
+	if !strings.Contains(logs.String(), `level=ERROR msg="queuego couldn't size a supervisor's queues"`) {
+		t.Fatalf("the failed size wasn't logged:\n%s", &logs)
 	}
 }

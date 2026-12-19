@@ -286,14 +286,12 @@ func (m *master) rebalance(ctx context.Context) {
 			sizes, ok, err = q.Sizes(sizeCtx, s.Connection, name)
 			cancel()
 			if err != nil {
+				slog.ErrorContext(ctx, "queuego couldn't size a supervisor's queues", "supervisor", s.Name, "error", err)
+				known = false
 				break
 			}
 			known = known && ok
 			pending[i] = max(sizes.Pending, 0)
-		}
-		if err != nil {
-			slog.ErrorContext(ctx, "queuego couldn't size a supervisor's queues", "supervisor", s.Name, "error", err)
-			continue
 		}
 		slots := shares(s.Balance, s.MaxJobs, s.MinJobs, pending, known)
 		m.mu.Lock()
@@ -359,6 +357,14 @@ func (m *master) take(s *supervisor, l *lane) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if s.paused || l.taken >= l.slots {
+		return false
+	}
+	// After a rebalance a lane may still hold slots of its old share.
+	taken := 0
+	for _, other := range s.lanes {
+		taken += other.taken
+	}
+	if taken >= s.MaxJobs {
 		return false
 	}
 	l.taken++
