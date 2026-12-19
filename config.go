@@ -98,7 +98,7 @@ func readConfig(env *config.Env, configure []func(cfg *Config)) (Config, error) 
 		fn(&cfg)
 	}
 	cfg.Path = strings.Trim(cfg.Path, "/")
-	if cfg.Supervisors == nil {
+	if len(cfg.Supervisors) == 0 {
 		cfg.Supervisors = []Supervisor{{Name: "default", MaxJobs: env.Int("QUEUE_GO_MAX_JOBS", 1)}}
 	}
 	cfg.Supervisors = slices.Clone(cfg.Supervisors)

@@ -133,6 +133,17 @@ func TestTheDefaultSupervisorReadsMaxJobs(t *testing.T) {
 	}
 }
 
+func TestAnEmptySupervisorListGetsTheDefaultSupervisor(t *testing.T) {
+	pkg := queuego.New(func(cfg *queuego.Config) { cfg.Supervisors = []queuego.Supervisor{} })
+	client := laraveltest.New(t, queuego.AppOptions(pkg), laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}))
+
+	got := queuego.From(client.Context()).Config().Supervisors
+	want := []queuego.Supervisor{{Name: "default", Balance: queuego.BalanceOff, MaxJobs: 1, MinJobs: 1, Sleep: 3 * time.Second}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("supervisors are %+v, want %+v", got, want)
+	}
+}
+
 func TestSupervisorZeroValuesAreFilledIn(t *testing.T) {
 	in := []queuego.Supervisor{{Name: "mail"}}
 	pkg := queuego.New(func(cfg *queuego.Config) { cfg.Supervisors = in })
