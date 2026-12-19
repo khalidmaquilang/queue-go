@@ -48,8 +48,8 @@ type Config struct {
 	// trimmed, and an empty tag, a repeat or one containing a newline is
 	// dropped.
 	Tags func(job Job) []string
-	// Silenced lists the tags and job names whose jobs the dashboard leaves
-	// out of its totals.
+	// Silenced lists full job names whose completed jobs the dashboard leaves
+	// out of the Completed list.
 	Silenced []string
 	// Authorize decides who may see the dashboard. Nil lets everyone in
 	// when the application runs in the local environment, and no one

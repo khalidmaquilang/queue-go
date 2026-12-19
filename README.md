@@ -45,7 +45,7 @@ go work edit -replace github.com/khalidmaquilang/queue-go@v0.0.0=./path/to/queue
     laravel migrate
     ```
 
-    Run `migrate` again after upgrading the package: a release can ship new migrations. The statistics migration adds two indexes to `queue_go_jobs` and drops one, which briefly blocks writes to that table on PostgreSQL, so on a large table run `migrate` while the queue is quiet.
+    Run `migrate` again after upgrading the package: a release can ship new migrations. The tags migration adds a column to `queue_go_jobs`; run it before you set `cfg.Tags`. The statistics migration adds two indexes to `queue_go_jobs` and drops one, which briefly blocks writes to that table on PostgreSQL, so on a large table run `migrate` while the queue is quiet.
 
 3. Start your server and a worker (`npm run dev` or `laravel dev` starts the server, a worker and Vite; otherwise `laravel serve` and `laravel queue:work`), then open `/queue-go`.
 
@@ -146,6 +146,46 @@ Things to know:
 - The wait is the tracked one. A job its backend lost still counts as waiting until `queue-go:prune` removes it as stale, so it can raise alerts.
 - Alerts cover wait time only, not failures or throughput.
 
+### Tags and silencing
+
+A tag is a label you give a job when it is dispatched, so you can list the jobs that carry it. Set `cfg.Tags` to a function that returns a job's tags. It receives a `queuego.Job` with the job's `ID`, `Name`, `Connection`, `Queue`, `Data`, `BatchID` and `DispatchedAt`. `Data` holds the job's exported fields as JSON, and a model field is stored as its ID:
+
+```go
+import (
+	"encoding/json"
+	"strconv"
+)
+
+queuego.New(func(cfg *queuego.Config) {
+	cfg.Tags = func(job queuego.Job) []string {
+		var data struct{ UserID int }
+		if err := json.Unmarshal(job.Data, &data); err != nil || data.UserID == 0 {
+			return nil
+		}
+
+		return []string{"user:" + strconv.Itoa(data.UserID)}
+	}
+})
+```
+
+Each tag is trimmed. An empty tag, a repeat and a tag that contains a newline are dropped.
+
+`Tags` runs once for each job when it is pushed (for each job of a bulk push too), in the process that dispatches it, and never when a worker picks the job up. Keep it quick and free of side effects. A panic in it is logged and the job is tracked without tags. A job retried from Failed is tagged again, and a job pushed before you set the function has no tags.
+
+On the Pending, Completed and Failed screens, the **Tag** box shows only the jobs that carry one tag. The match is the whole tag, exact and case-sensitive, and `%` and `_` mean themselves. The tag is kept in the URL (`#/pending?tag=user:5`), and the Pending, Completed and Failed links keep it while you move between those three screens. The failed-jobs panel on the Dashboard screen has the same box; submitting it opens the filtered Failed screen. A job's tags are shown on its detail page, each one a link to the Pending list filtered by it. The job tables have no tags column.
+
+On a filtered Failed screen, **Retry all** is hidden, because it retries every failed job, and a failed job that queue-go no longer tracks is not listed, because its tags are gone.
+
+The filter scans the tracked jobs without an index, so on a very large `queue_go_jobs` table it is slower; the retention settings keep that table small.
+
+`cfg.Silenced` lists full job names, for jobs that are noisy and rarely worth reading: `app/jobs.SendEmail`, or the job's `JobName`. A job's full name is the tooltip on its name in the tables and the Name on its job page.
+
+```go
+cfg.Silenced = []string{"app/jobs.SendEmail"}
+```
+
+Silenced jobs are left out of the Completed list and its total, and only there. They still appear in Pending and Failed, in a batch's jobs, in the statistics, and on their own job page.
+
 ### Batches
 
 The **Batches** screen lists the job batches your application dispatches, newest first, 50 a page. Each row shows the batch's name (its ID when it has none), a progress bar with its percentage, how many jobs failed, when it was created and its status: running, finished or cancelled. Click a batch to see its total, pending, processed and failed counts, and its jobs in the same table as the Pending screen. A job's detail page links to its batch.
@@ -171,6 +211,8 @@ The environment sets the package's settings, and the functions you pass to `New`
 | `AlertWaits` | none | nil | Thresholds for single queues, keyed `connection:queue`; zero turns that queue's alerts off |
 | `AlertEvery` | `QUEUE_GO_ALERT_EVERY` (minutes) | 5 minutes | The shortest gap between two alerts for one queue |
 | `AlertRoutes` | none | nil | Who an alert is sent to; nil sends no notification |
+| `Tags` | none | nil | Returns a job's tags when it is pushed; nil stores none |
+| `Silenced` | none | nil | Full job names left out of the Completed list |
 | `Authorize` | none | nil | Decides who may open the dashboard |
 
 `Path` must not be empty or contain whitespace, every `Keep` duration, `AlertWait` and `AlertEvery` must be more than zero, an `AlertWaits` value must not be negative, `AlertRoutes` may only name `mail` (a `mail.Address`), `slack` (a `slack.Route`) and `sms` (a phone number string), and `KeepSnapshots` must be from 1 to 2016; otherwise the application fails to start with an error naming the setting.
@@ -245,7 +287,9 @@ The wrapped driver keeps exactly the optional interfaces of the driver inside it
 - Databases: developed and tested on SQLite and PostgreSQL. MySQL and MariaDB are not yet verified.
 - The tiles split a queue's name into connection and queue at its first colon, so a queue connection whose configured name contains a colon is shown with the wrong connection and queue on the Max runtime and Max throughput tiles.
 - Statistics go back only as far as the kept snapshots (`KeepSnapshots`, two hours by default). There is no longer history.
-- This release has no tags or worker supervision yet. See the [roadmap](ROADMAP.md).
+- The tags filter was tried on SQLite and PostgreSQL, like the rest of the package; MySQL and MariaDB are not verified.
+- Until you run the tags migration after upgrading, jobs are still tracked (while `cfg.Tags` is not set), but the dashboard's job lists and job pages fail to load.
+- This release has no worker supervision yet. See the [roadmap](ROADMAP.md).
 
 ### Rebuilding the dashboard
 
