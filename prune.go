@@ -41,6 +41,12 @@ func (store) prune(ctx context.Context, now time.Time, cfg Config) (int64, error
 
 	// This also catches attempts left by an interrupted prune or clear.
 	_, err = db.Table(attemptsTable).WhereNotIn("job_id", db.Table(jobsTable).Select("id")).Delete(ctx)
+	if err != nil {
+		return deleted, err
+	}
+
+	// Rows of processes that died without saying goodbye.
+	_, err = db.Table(supervisorsTable).WhereLt("beat_at", now.Add(-time.Minute)).Delete(ctx)
 
 	return deleted, err
 }

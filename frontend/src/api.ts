@@ -142,6 +142,29 @@ export interface RetryAllResult {
 	failed: number;
 }
 
+export type SupervisorsState = 'running' | 'paused' | 'inactive';
+
+export interface SupervisorQueue {
+	name: string;
+	slots: number;
+	running: number;
+}
+
+export interface Supervisor {
+	name: string;
+	connection: string;
+	balance: 'off' | 'simple' | 'auto';
+	max_jobs: number;
+	paused: boolean;
+	queues: SupervisorQueue[];
+}
+
+export interface SupervisorsOverview {
+	state: SupervisorsState;
+	paused: boolean;
+	processes: { name: string; supervisors: Supervisor[] }[];
+}
+
 export class ApiError extends Error {
 	constructor(
 		message: string,
@@ -155,15 +178,18 @@ const root = document.getElementById('queue-go')!;
 
 export const base = root.dataset.base ?? '';
 
-async function request<T>(method: string, path: string): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
 	const headers: Record<string, string> = { Accept: 'application/json' };
 	if (method !== 'GET') {
 		headers['X-CSRF-TOKEN'] = root.dataset.csrf ?? '';
 	}
+	if (body !== undefined) {
+		headers['Content-Type'] = 'application/json';
+	}
 
 	let response: Response;
 	try {
-		response = await fetch(base + '/api/' + path, { method, headers, credentials: 'same-origin' });
+		response = await fetch(base + '/api/' + path, { method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
 	} catch {
 		throw new ApiError('The dashboard could not reach the server.', 0);
 	}
@@ -243,4 +269,20 @@ export function retryBatch(id: string): Promise<{ retried: number }> {
 
 export function cancelBatch(id: string): Promise<void> {
 	return request('POST', `batches/${encodeURIComponent(id)}/cancel`);
+}
+
+export function getSupervisors(): Promise<SupervisorsOverview> {
+	return request('GET', 'supervisors');
+}
+
+export function pauseSupervisors(supervisor?: string): Promise<void> {
+	return request('POST', 'supervisors/pause', supervisor ? { supervisor } : undefined);
+}
+
+export function continueSupervisors(supervisor?: string): Promise<void> {
+	return request('POST', 'supervisors/continue', supervisor ? { supervisor } : undefined);
+}
+
+export function terminateSupervisors(): Promise<void> {
+	return request('POST', 'supervisors/terminate');
 }

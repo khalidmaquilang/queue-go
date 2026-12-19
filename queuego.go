@@ -50,7 +50,8 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	}
 	p.config = cfg
 	app.Services(p)
-	app.Commands(pruneCommand{pkg: p}, snapshotCommand{pkg: p}, clearMetricsCommand{pkg: p}, alertCommand{pkg: p})
+	app.Commands(pruneCommand{pkg: p}, snapshotCommand{pkg: p}, clearMetricsCommand{pkg: p}, alertCommand{pkg: p},
+		pauseCommand{pkg: p}, continueCommand{pkg: p}, terminateCommand{pkg: p}, statusCommand{pkg: p}, &workCommand{pkg: p})
 	app.Schedule(p.schedulePrune)
 	app.Schedule(p.scheduleSnapshot)
 	app.Schedule(p.scheduleAlert)

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { getQueues, getStats, type Queue, type QueueLeader, type Stats } from '../api';
+import { getQueues, getStats, getSupervisors, type Queue, type QueueLeader, type Stats, type SupervisorsState } from '../api';
 import { cell, dash, duration, Empty, ErrorNotice, Loading, Section, Table, Time } from '../components';
 import { usePolling } from '../usePolling';
 import { Failed } from './Failed';
+import { Supervisors } from './Supervisors';
 
 // past reads a period in the largest unit that divides it exactly, so the
 // label never rounds the window the count was taken over.
@@ -44,7 +45,9 @@ function longestWait(queues: Queue[]): (Queue & { wait_seconds: number }) | null
 	return longest;
 }
 
-function Tiles({ stats, queues }: { stats: Stats | null; queues: Queue[] | null }) {
+const stateLabels: Record<SupervisorsState, string> = { running: 'Running', paused: 'Paused', inactive: 'Inactive' };
+
+function Tiles({ stats, queues, state }: { stats: Stats | null; queues: Queue[] | null; state: SupervisorsState | null }) {
 	const wait = queues ? longestWait(queues) : null;
 	const asOf = stats?.snapshot_is_old ? (
 		<>
@@ -54,6 +57,7 @@ function Tiles({ stats, queues }: { stats: Stats | null; queues: Queue[] | null 
 
 	return (
 		<div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+			<Tile label="Status">{state ? stateLabels[state] : dash}</Tile>
 			<Tile label="Jobs per minute">{stats ? stats.jobs_per_minute.toLocaleString() : dash}</Tile>
 			<Tile label={stats ? `Jobs ${past(stats.recent_period_minutes)}` : 'Jobs past hour'}>{stats ? stats.recent_jobs.toLocaleString() : dash}</Tile>
 			<Tile label={stats ? `Failed jobs ${past(stats.failed_period_minutes)}` : 'Failed jobs'}>{stats ? stats.failed_jobs.toLocaleString() : dash}</Tile>
@@ -73,12 +77,13 @@ function Tiles({ stats, queues }: { stats: Stats | null; queues: Queue[] | null 
 export function Dashboard() {
 	const { data, error } = usePolling(getQueues, 3000);
 	const { data: stats, error: statsError } = usePolling(getStats, 10_000);
+	const supervisors = usePolling(getSupervisors, 3000);
 
 	return (
 		<>
 			<section aria-label="Statistics">
 				{statsError && <ErrorNotice error={statsError} />}
-				<Tiles stats={stats} queues={data?.queues ?? null} />
+				<Tiles stats={stats} queues={data?.queues ?? null} state={supervisors.data?.state ?? null} />
 			</section>
 			<Section title="Queues">
 				{error && <ErrorNotice error={error} />}
@@ -99,6 +104,7 @@ export function Dashboard() {
 					</Table>
 				)}
 			</Section>
+			<Supervisors {...supervisors} />
 			<Failed tag="" />
 		</>
 	);
