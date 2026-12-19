@@ -49,6 +49,15 @@ function Slots({ supervisor }: { supervisor: Supervisor }) {
 	);
 }
 
+// A worker applies a pause a moment after it is requested.
+function pauseLabel(s: Supervisor): string {
+	if (s.pause_requested !== s.paused) {
+		return s.pause_requested ? 'Pausing…' : 'Continuing…';
+	}
+
+	return s.paused ? 'Continue' : 'Pause';
+}
+
 export function Supervisors({ data, error, refresh }: Polled<SupervisorsOverview>) {
 	const [pending, setPending] = useState(false);
 	const [actionError, setActionError] = useState<Error | null>(null);
@@ -61,8 +70,8 @@ export function Supervisors({ data, error, refresh }: Polled<SupervisorsOverview
 		} catch (err) {
 			setActionError(err instanceof Error ? err : new Error(String(err)));
 		} finally {
+			await refresh();
 			setPending(false);
-			refresh();
 		}
 	}
 
@@ -121,8 +130,12 @@ export function Supervisors({ data, error, refresh }: Polled<SupervisorsOverview
 									<Slots supervisor={s} />
 									<p className="qg-num qg-muted mt-1.5 text-xs">{s.paused ? <Badge value="paused" /> : queueSummary(s) || dash}</p>
 								</div>
-								<Button disabled={pending || data.paused} onClick={() => act(() => (s.paused ? continueSupervisors(s.name) : pauseSupervisors(s.name)))}>
-									{s.paused ? 'Continue' : 'Pause'}
+								<Button
+									busy={s.pause_requested !== s.paused}
+									disabled={pending || data.paused}
+									onClick={() => act(() => (s.paused ? continueSupervisors(s.name) : pauseSupervisors(s.name)))}
+								>
+									{pauseLabel(s)}
 									<span className="sr-only"> {s.name}</span>
 								</Button>
 							</li>
