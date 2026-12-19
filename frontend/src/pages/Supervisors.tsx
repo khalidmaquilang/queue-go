@@ -54,7 +54,8 @@ export function Supervisors({ data, error, refresh }: Polled<SupervisorsOverview
 			{!data && !error && <Loading />}
 			{data && data.processes.length === 0 && (
 				<Empty>
-					queue-go is not running. Start it with the <span className="font-mono">queue-go</span> command.
+					queue-go is not running. Start it with the <span className="font-mono">queue-go</span> command if you use
+					queue-go's workers.
 				</Empty>
 			)}
 			{data?.processes.map((process) => (
