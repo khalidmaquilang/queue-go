@@ -25,7 +25,7 @@ type LongWait struct {
 }
 
 // Messages builds the alert for each channel the routes name.
-func (w LongWait) Messages(notification.Routes) (notification.Messages, error) {
+func (w LongWait) Messages(_ context.Context, _ notification.Routes) (notification.Messages, error) {
 	name := w.Connection + ":" + w.Queue
 	sentence := fmt.Sprintf("Queue %s has waited %s.", name, w.Wait.Round(time.Second))
 

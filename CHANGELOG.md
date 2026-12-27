@@ -4,6 +4,10 @@
 
 First release of job tracking, the dashboard and statistics.
 
+### Laravel for Go 0.7
+
+- The package now needs `go.laravel.com` v0.7.0 or later. The `LongWait` alert's `Messages` method takes the context first, as notifications have since v0.5.0.
+
 ### Dashboard design
 
 - The dashboard has its own look: a blue header with the screens as tabs and the workers' status, larger headings and figures in Work Sans (embedded in the package, nothing is fetched), and light and dark schemes that follow the system.
